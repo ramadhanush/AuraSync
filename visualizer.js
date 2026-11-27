@@ -2223,6 +2223,7 @@ const FxEngine = (() => {
   let _activeChoreo = 'constellation';
   function setChoreo(c) { _activeChoreo = c || 'constellation'; }
 
+  const GLOBE_EMOJIS = ['✨', '🎵', '💫', '⭐', '🌙', '💖', '🪩'];
   function _drawSphereGlobeAura(t) {
     if (_noLyricsActive || _activeChoreo !== 'sphere_globe_3d') return;
     const cols = _getActiveColors();
@@ -2232,20 +2233,20 @@ const FxEngine = (() => {
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
     const g = ctx.createRadialGradient(cx, cy, R * 0.1, cx, cy, R * 1.15);
-    g.addColorStop(0, cols.c1 + '1c');
-    g.addColorStop(0.65, cols.c2 + '12');
+    g.addColorStop(0, cols.c1 + '22');
+    g.addColorStop(0.65, cols.c2 + '14');
     g.addColorStop(1, 'transparent');
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(cx, cy, R * 1.15, 0, Math.PI * 2); ctx.fill();
 
-    // Subtle latitude & rotating meridian rings to frame the 3D sphere of words
+    // Latitude & rotating meridian rings
     ctx.strokeStyle = cols.c1;
     ctx.lineWidth = 1.1;
     for (let i = -2; i <= 2; i++) {
       const lat = i * 0.38;
       const rLat = R * Math.cos(lat);
       const yLat = cy + R * Math.sin(lat);
-      ctx.globalAlpha = 0.11 + _sSnare * 0.07;
+      ctx.globalAlpha = 0.12 + _sSnare * 0.08;
       ctx.beginPath();
       ctx.ellipse(cx, yLat, rLat * 1.18, rLat * 0.16, 0, 0, Math.PI * 2);
       ctx.stroke();
@@ -2253,11 +2254,107 @@ const FxEngine = (() => {
     for (let i = 0; i < 4; i++) {
       const lon = t * 0.25 + (i * Math.PI / 4);
       const rx = Math.max(4, Math.abs(Math.cos(lon)) * R * 1.18);
-      ctx.globalAlpha = 0.09 + _sHat * 0.08;
+      ctx.globalAlpha = 0.10 + _sHat * 0.08;
       ctx.beginPath();
       ctx.ellipse(cx, cy, rx, R, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
+
+    // 36 Fibonacci 3D sphere nodes (glowing stars + emojis) rotating on the globe surface
+    const nPts = window.__LV_LOW_END ? 20 : 36;
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < nPts; i++) {
+      const yNorm = 1 - (i / (nPts - 1)) * 2;
+      const rSlice = Math.sqrt(Math.max(0, 1 - yNorm * yNorm));
+      const theta = golden * i + t * 0.28;
+      const x3 = Math.cos(theta) * rSlice * R * 1.16;
+      const y3 = yNorm * R;
+      const z3 = Math.sin(theta) * rSlice * R;
+      const front = (z3 + R) / (2 * R);
+      const px = cx + x3, py = cy + y3;
+      if (i % 3 === 0 && _emojiFxEnabled) {
+        const em = GLOBE_EMOJIS[i % GLOBE_EMOJIS.length];
+        ctx.globalAlpha = 0.16 + front * 0.55;
+        ctx.font = `${Math.round(12 + front * 12)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(em, px, py);
+      } else {
+        ctx.fillStyle = i % 2 === 0 ? cols.c1 : cols.c3;
+        ctx.globalAlpha = 0.18 + front * (0.45 + _sHat * 0.3);
+        ctx.beginPath();
+        ctx.arc(px, py, 1.5 + front * 2.5 + _sKick * 1.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function _drawSaturnCarousel(t) {
+    if (_noLyricsActive || _activeChoreo !== 'carousel_ring_3d') return;
+    const cols = _getActiveColors();
+    const cx = W * 0.5, cy = H * 0.50;
+    const satR = Math.min(W, H) * (0.145 + _sSub * 0.012);
+
+    ctx.save();
+    // 1. Back half of Saturn's beat-reactive concentric rings (PI..2PI)
+    const rings = [
+      { rx: satR * (1.75 + _sSnare * 0.14), ry: satR * 0.42, lw: 4 + _sSnare * 5, col: cols.c2, a: 0.38 + _sSnare * 0.35 },
+      { rx: satR * (2.25 + _sKick * 0.18),  ry: satR * 0.54, lw: 6 + _sKick * 6,  col: cols.c1, a: 0.44 + _sKick * 0.40 },
+      { rx: satR * (2.75 + _sHat * 0.12),   ry: satR * 0.66, lw: 2.5 + _sHat * 3, col: cols.c3, a: 0.30 + _sHat * 0.38 }
+    ];
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-0.18);
+    rings.forEach(rg => {
+      ctx.strokeStyle = rg.col;
+      ctx.lineWidth = rg.lw;
+      ctx.globalAlpha = rg.a * 0.7;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rg.rx, rg.ry, 0, Math.PI, Math.PI * 2);
+      ctx.stroke();
+    });
+    ctx.restore();
+
+    // 2. Shaded 3D Saturn Planet body in the center
+    const pHalo = ctx.createRadialGradient(cx, cy, satR * 0.6, cx, cy, satR * (1.6 + _sKick * 0.25));
+    pHalo.addColorStop(0, cols.c1 + '55');
+    pHalo.addColorStop(1, 'transparent');
+    ctx.fillStyle = pHalo;
+    ctx.globalAlpha = 0.75;
+    ctx.beginPath(); ctx.arc(cx, cy, satR * 1.85, 0, Math.PI * 2); ctx.fill();
+
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, satR, 0, Math.PI * 2); ctx.clip();
+    const pGrad = ctx.createLinearGradient(cx - satR, cy - satR, cx + satR, cy + satR);
+    pGrad.addColorStop(0, '#fef3c7');
+    pGrad.addColorStop(0.38, cols.c1);
+    pGrad.addColorStop(0.75, cols.c2);
+    pGrad.addColorStop(1, '#090d1a');
+    ctx.fillStyle = pGrad;
+    ctx.globalAlpha = 0.94;
+    ctx.fillRect(cx - satR, cy - satR, satR * 2, satR * 2);
+    // Subtle atmospheric bands across Saturn
+    for (let b = -3; b <= 3; b++) {
+      ctx.fillStyle = b % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(10,14,28,0.16)';
+      ctx.fillRect(cx - satR, cy + b * (satR * 0.22), satR * 2, satR * 0.11);
+    }
+    ctx.restore();
+
+    // 3. Front half of Saturn's beat-reactive rings (0..PI)
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-0.18);
+    ctx.globalCompositeOperation = 'screen';
+    rings.forEach(rg => {
+      ctx.strokeStyle = rg.col;
+      ctx.lineWidth = rg.lw;
+      ctx.globalAlpha = rg.a;
+      if (!window.__LV_LOW_END) { ctx.shadowColor = rg.col; ctx.shadowBlur = 16; }
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rg.rx, rg.ry, 0, 0, Math.PI);
+      ctx.stroke();
+    });
+    ctx.restore();
     ctx.restore();
   }
 
@@ -2268,6 +2365,7 @@ const FxEngine = (() => {
     _drawAmbient(_t * 0.016);
     _draw3DScene(_t * 0.016);
     _drawSphereGlobeAura(_t * 0.016);
+    _drawSaturnCarousel(_t * 0.016);
     _drawReactor(_t * 0.016);
     _drawDancingShapes(_t * 0.016);
     _drawGlassDroplets(_t * 0.016);
@@ -2883,7 +2981,8 @@ class WordObj {
         const R = Math.min(W, H) * 0.40;
         const latBase = (((this.idx % 9) - 4) / 4.2) * 1.02;
         const lat = latBase * Math.min(1, Math.abs(sDist) * 0.85);
-        const lon = sDist * 0.34;
+        // Add subtle outward separation for adjacent words so they don't crowd the active center word
+        const lon = sDist * 0.38 + (sDist === 0 ? 0 : Math.sign(sDist) * 0.10);
         const x3 = R * Math.cos(lat) * Math.sin(lon);
         const y3 = R * Math.sin(lat);
         const z3 = R * Math.cos(lat) * Math.cos(lon);
@@ -2935,28 +3034,31 @@ class WordObj {
       }
     }
 
-    /* ── 16. 3D CAROUSEL RING (Smooth 3D stage turntable) ────── */
+    /* ── 16. 3D CAROUSEL RING (Saturn Ring Lyrics: emerge from behind & vanish behind) ─ */
     else if (choreo === 'carousel_ring_3d') {
       if (Math.abs(sDist) <= 12) {
-        const ang = sDist * 0.52;
-        const Rx = W * 0.36, Rz = 280;
+        const ang = sDist * 0.48;
+        const satR = Math.min(W, H) * 0.145;
+        const Rx = Math.min(W, H) * 0.44, Rz = 260;
         const x3 = Math.sin(ang) * Rx;
         const z3 = Math.cos(ang) * Rz;
-        const persp = 720 / Math.max(140, 720 - z3);
+        const persp = 740 / Math.max(140, 740 - z3);
         const front = (z3 + Rz) / (2 * Rz);
-        const edgeFade = Math.max(0, 1 - Math.max(0, Math.abs(sDist) - 8) / 4);
+        const ringY = -z3 * 0.22 - x3 * 0.12;
         tx = W * 0.5 + x3 * persp;
-        ty = H * 0.50 - z3 * 0.26 + Math.sin(ang) * H * 0.05;
+        ty = H * 0.50 + ringY;
         tRotY = Math.max(-68, Math.min(68, Math.sin(ang) * 46));
+        const behindSaturn = (z3 < 0) && (Math.hypot(tx - W * 0.5, ty - H * 0.50) < satR * 1.18);
+        const edgeFade = Math.max(0, 1 - Math.max(0, Math.abs(sDist) - 8) / 4);
         if (dist === 0) {
           tSz = baseSize * 0.94 * beatScale;
           tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; tRotY = 0; sk = 0.09;
         } else {
           tSz = baseSize * (0.22 + front * 0.30) * persp;
-          tAlpha = Math.pow(front, 1.3) * 0.78 * edgeFade;
+          tAlpha = behindSaturn ? 0.0 : (Math.pow(front, 1.35) * 0.82 * edgeFade);
           tBlur = front < 0.45 ? (0.45 - front) * 3.2 : 0;
-          tGlow = front > 0.72 ? 0.22 : 0;
-          tRot = 0;
+          tGlow = front > 0.72 ? 0.24 : 0;
+          tRot = -7;
           sk = 0.08;
         }
       }
