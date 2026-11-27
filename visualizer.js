@@ -3016,8 +3016,8 @@ const ThreeEngine = (() => {
   // Galaxy pools
   let _galaxySpiral, _galaxyPlanet, _galaxyRing, _galaxyMoon, _galaxyGlow;
   // Horizon pools
-  let _horizonSkyMat, _horizonSun, _horizonSunHalo, _horizonOceanMat;
-  const _horizonClouds = [], _horizonBoats = [], _horizonDolphins = [];
+  let _horizonSkyMat, _horizonSun, _horizonSunHalo, _horizonOceanMat, _horizonBoat, _horizonLanternHalo;
+  const _horizonClouds = [];
   // Crystal pools
   let _crystalOuter, _crystalWire, _crystalInner, _crystalRing;
 
@@ -3395,50 +3395,42 @@ const ThreeEngine = (() => {
     return g;
   }
 
-  function _makeSailboat() {
+  function _makeFishingBoat(glowTex) {
     const boat = new THREE.Group();
-    const hull = new THREE.Mesh(
-      new THREE.BoxGeometry(1.5, 0.28, 0.48),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.2 })
-    );
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x161210, roughness: 0.85, metalness: 0.1 });
+    // Tapered wooden hull (Lathe-style curved profile via scaled Extrude/Cylinder)
+    const hullGeo = new THREE.CylinderGeometry(0.42, 0.24, 2.3, 12, 1, false);
+    hullGeo.rotateZ(Math.PI / 2);
+    hullGeo.scale(1.0, 0.55, 0.65);
+    const hull = new THREE.Mesh(hullGeo, woodMat);
     boat.add(hull);
-    const mast = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.025, 0.03, 1.55, 8),
-      new THREE.MeshBasicMaterial({ color: 0x94a3b8 })
-    );
-    mast.position.y = 0.85;
-    boat.add(mast);
-    const sailGeo = new THREE.BufferGeometry();
-    sailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
-      0.04, 0.22, 0,  0.04, 1.55, 0,  0.85, 0.28, 0
-    ]), 3));
-    sailGeo.computeVertexNormals();
-    const sail = new THREE.Mesh(sailGeo, new THREE.MeshBasicMaterial({ color: 0xe2e8f0, side: THREE.DoubleSide, transparent: true, opacity: 0.88 }));
-    boat.add(sail);
-    const jibGeo = new THREE.BufferGeometry();
-    jibGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
-      -0.04, 0.25, 0,  -0.04, 1.38, 0,  -0.68, 0.28, 0
-    ]), 3));
-    const jib = new THREE.Mesh(jibGeo, new THREE.MeshBasicMaterial({ color: 0xcbd5e1, side: THREE.DoubleSide, transparent: true, opacity: 0.78 }));
-    boat.add(jib);
-    return boat;
-  }
 
-  function _makeDolphin() {
-    const dol = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.35, roughness: 0.25, metalness: 0.4 });
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), mat);
-    body.scale.set(2.3, 0.72, 0.68);
-    dol.add(body);
-    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 4), mat);
-    fin.position.set(-0.05, 0.20, 0);
-    fin.rotation.z = 0.35;
-    dol.add(fin);
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.28, 4), mat);
-    tail.position.set(-0.56, 0.02, 0);
-    tail.rotation.z = -1.35;
-    dol.add(tail);
-    return dol;
+    // Small wheelhouse / cabin silhouette
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.44, 0.42), woodMat);
+    cabin.position.set(-0.22, 0.30, 0);
+    boat.add(cabin);
+
+    // Bow lantern pole + hanging warm amber lantern
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.72, 6), woodMat);
+    pole.position.set(0.88, 0.44, 0);
+    pole.rotation.z = -0.22;
+    boat.add(pole);
+
+    const lanternBulb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.065, 12, 12),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a, fog: false })
+    );
+    lanternBulb.position.set(0.98, 0.74, 0);
+    boat.add(lanternBulb);
+
+    const lanternHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTex, color: 0xf59e0b, transparent: true, opacity: 0.92,
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+    }));
+    lanternHalo.position.copy(lanternBulb.position);
+    lanternHalo.scale.set(2.2, 2.2, 1);
+    boat.add(lanternHalo);
+    return { boat, lanternHalo };
   }
 
   function _buildHorizonGroup() {
@@ -3492,7 +3484,8 @@ const ThreeEngine = (() => {
         uBeat:  { value: 0 },
         uDeep:  { value: new THREE.Color(0x041e3a) },
         uHoriz: { value: new THREE.Color(0x38bdf8) },
-        uSun:   { value: new THREE.Color(0xfef9c3) }
+        uSun:   { value: new THREE.Color(0xfef9c3) },
+        uLampPos: { value: new THREE.Vector3(5.6, -1.6, -10.5) }
       },
       vertexShader: `
         uniform float uTime;
@@ -3519,6 +3512,7 @@ const ThreeEngine = (() => {
         uniform vec3 uDeep;
         uniform vec3 uHoriz;
         uniform vec3 uSun;
+        uniform vec3 uLampPos;
         varying vec3 vWorld;
         varying vec3 vNorm;
         void main() {
@@ -3533,6 +3527,13 @@ const ThreeEngine = (() => {
           float specTight = pow(max(dot(R, V), 0.0), 64.0);
           float specWide  = pow(max(dot(R, V), 0.0), 10.0);
           water += uSun * specTight * 1.45 + uHoriz * specWide * 0.38;
+
+          // Warm fishing boat lantern reflection on nearby ripples
+          vec3 Lp = uLampPos - vWorld;
+          float dLamp = length(Lp);
+          vec3 RL = reflect(-normalize(Lp), N);
+          float lampSpec = pow(max(dot(RL, V), 0.0), 28.0) * exp(-dLamp * 0.28);
+          water += vec3(1.0, 0.68, 0.22) * (lampSpec * 1.35 + exp(-dLamp * 0.45) * 0.16);
 
           // Subtle wave crest foam highlight
           float crest = smoothstep(0.10, 0.26, vWorld.y + 2.5);
@@ -3549,22 +3550,13 @@ const ThreeEngine = (() => {
     oceanMesh.position.set(0, -2.5, -14);
     g.add(oceanMesh);
 
-    // 2 3D Sailboats gliding on the ocean
-    for (let i = 0; i < 2; i++) {
-      const boat = _makeSailboat();
-      boat.position.set(i === 0 ? -6.5 : 8.0, -2.35, i === 0 ? -9 : -15);
-      boat.scale.setScalar(i === 0 ? 1.15 : 0.85);
-      g.add(boat);
-      _horizonBoats.push({ mesh: boat, speed: i === 0 ? 0.016 : -0.012, phase: i * 2.1 });
-    }
-
-    // 3 3D Leaping Dolphins arcing out of the waves
-    for (let i = 0; i < 3; i++) {
-      const dol = _makeDolphin();
-      dol.position.set(-4 + i * 4.2, -3.2, -6 - i * 3.0);
-      g.add(dol);
-      _horizonDolphins.push({ mesh: dol, baseX: -4 + i * 4.2, baseZ: -6 - i * 3.0, phase: i * 2.1 });
-    }
+    // One serene anchored fishing boat with a warm glowing lantern
+    const fb = _makeFishingBoat(glowTex);
+    _horizonBoat = fb.boat;
+    _horizonLanternHalo = fb.lanternHalo;
+    _horizonBoat.position.set(4.8, -2.38, -10.5);
+    _horizonBoat.rotation.y = -0.35;
+    g.add(_horizonBoat);
 
     // Drifting Lit Clouds (fog: false)
     for (let i = 0; i < 8; i++) {
@@ -3861,26 +3853,13 @@ const ThreeEngine = (() => {
       _horizonOceanMat.uniforms.uBeat.value = sub * 0.7 + kick * 0.5;
       _horizonOceanMat.uniforms.uHoriz.value.setHex(c1);
       _horizonOceanMat.uniforms.uSun.value.setHex(c3);
-      _horizonBoats.forEach(b => {
-        b.mesh.position.x += b.speed;
-        if (b.mesh.position.x > 16) b.mesh.position.x = -16;
-        if (b.mesh.position.x < -16) b.mesh.position.x = 16;
-        b.mesh.position.y = -2.36 + Math.sin(t * 1.9 + b.phase) * 0.10;
-        b.mesh.rotation.z = Math.sin(t * 1.6 + b.phase) * 0.08;
-        b.mesh.rotation.y = b.speed > 0 ? 0 : Math.PI;
-      });
-      _horizonDolphins.forEach(d => {
-        const cyc = ((t * 0.55 + d.phase) % (Math.PI * 2));
-        const arc = Math.sin(cyc);
-        if (arc > -0.15) {
-          d.mesh.visible = true;
-          d.mesh.position.x = d.baseX + (cyc - Math.PI * 0.5) * 1.6;
-          d.mesh.position.y = -2.75 + arc * 1.75;
-          d.mesh.rotation.z = Math.cos(cyc) * 0.85;
-        } else {
-          d.mesh.visible = false;
-        }
-      });
+      if (_horizonBoat) {
+        _horizonBoat.position.y = -2.38 + Math.sin(t * 1.4) * 0.08;
+        _horizonBoat.rotation.z = Math.sin(t * 1.1) * 0.05;
+        _horizonBoat.rotation.x = Math.cos(t * 0.9) * 0.03;
+        const lampPulse = 2.0 + Math.sin(t * 3.2) * 0.15 + kick * 0.55;
+        _horizonLanternHalo.scale.set(lampPulse, lampPulse, 1);
+      }
       _horizonClouds.forEach(cl => {
         cl.mesh.position.x += cl.speed;
         if (cl.mesh.position.x > 24) cl.mesh.position.x = -24;
