@@ -1521,7 +1521,7 @@ const FxEngine = (() => {
     ctx.restore();
   }
 
-  const REACTOR_MODES = ['top_bottom', 'sides', 'frame', 'radial_halo', 'bottom_wave', 'corner_lasers'];
+  const REACTOR_MODES = ['top_bottom', 'sides', 'frame', 'bottom_wave', 'corner_lasers'];
 
   function pulseReactor(v = 0.7) {
     _beatEnergy = Math.min(1.0, _beatEnergy + v);
@@ -1537,8 +1537,9 @@ const FxEngine = (() => {
     document.documentElement.style.setProperty('--beat-pulse', _beatEnergy.toFixed(3));
     if (_reactorMode === 'off') return;
 
-    const accent = document.documentElement.style.getPropertyValue('--accent').trim() || '#1DB954';
-    const accent2 = document.documentElement.style.getPropertyValue('--accent2').trim() || '#a855f7';
+    const cols = _getActiveColors();
+    const accent = cols.c1;
+    const accent2 = cols.c2;
     const boost = 0.25 + _beatEnergy * 0.85;
 
     ctx.save();
