@@ -2314,6 +2314,7 @@ class WordUniverse {
     this.words = [];
     this.activeIdx = -1;
     this._prevActive = -1;
+    this._smoothAi = 0;
     this.W = innerWidth;
     this.H = innerHeight;
     this.showAll = true;
@@ -2395,6 +2396,7 @@ class WordUniverse {
     this.words = [];
     this.activeIdx = -1;
     this._prevActive = -1;
+    this._smoothAi = 0;
     FxEngine.setConstellationPts([]);
     FxEngine.setSpotlight(null);
 
@@ -2445,6 +2447,10 @@ class WordUniverse {
     }
 
     this.activeIdx = ai;
+    if (ai >= 0) {
+      if (Math.abs(ai - this._smoothAi) > 12) this._smoothAi = ai;
+      else this._smoothAi += (ai - this._smoothAi) * 0.085;
+    }
 
     // Mid-song section energy detection (rolling 8-second window)
     if (this.autoEvolve && this.words.length > 6 && (Date.now() - this._lastShiftAt > 9000)) {
@@ -2473,11 +2479,11 @@ class WordUniverse {
     for (let i = 0; i < this.words.length; i++) {
       const wo = this.words[i];
       const dist = i - ai;
-      wo.update(dist, t, W, H, bs, show, effSize, this.motion, choreo, this.seed, paceFactor, activeLineIdx, activeVisualRow);
+      wo.update(dist, t, W, H, bs, show, effSize, this.motion, choreo, this.seed, paceFactor, activeLineIdx, activeVisualRow, this._smoothAi);
     }
 
-    // Gentle damped separation for visible words (skip ig_story which has exact book-grid spacing)
-    if (choreo !== 'ig_story') {
+    // Gentle damped separation for visible words (skip grid & exact 3D-surface choreos)
+    if (choreo !== 'ig_story' && choreo !== 'sphere_globe_3d' && choreo !== 'helix_spiral_3d' && choreo !== 'carousel_ring_3d') {
       const vis = [];
       for (let i = 0; i < this.words.length; i++) {
         const w = this.words[i];
@@ -2589,7 +2595,7 @@ class WordObj {
     this.el.textContent = text;
   }
 
-  update(dist, t, W, H, beatScale, showAll, baseSize, motion, choreo, seed, paceFactor = 1, activeLineIdx = -1, activeVisualRow = 0) {
+  update(dist, t, W, H, beatScale, showAll, baseSize, motion, choreo, seed, paceFactor = 1, activeLineIdx = -1, activeVisualRow = 0, smoothAi = 0) {
     const sameLine = activeLineIdx >= 0 && this.lineIdx === activeLineIdx;
     if (!sameLine && Math.abs(dist) > 20 && dist !== 0) {
       this.alpha += (0 - this.alpha) * 0.12;
@@ -2597,8 +2603,9 @@ class WordObj {
     }
 
     const tf = t * 0.016 * Math.min(1.4, Math.max(0.6, paceFactor));
-    let tx = W / 2, ty = H / 2, tSz = 0, tAlpha = 0, tBlur = 0, tGlow = 0, tRot = 0;
+    let tx = W / 2, ty = H / 2, tSz = 0, tAlpha = 0, tBlur = 0, tGlow = 0, tRot = 0, tRotY = 0;
     let sk = motion.sk || 0.14;
+    const sDist = this.idx - smoothAi;
 
     // Balanced 4-quarter screen coordinates for smooth non-overlapping entry & exit
     const q = (this.idx + seed) & 3; // 0: TL, 1: TR, 2: BL, 3: BR
@@ -2828,84 +2835,84 @@ class WordObj {
       }
     }
 
-    /* ── 14. 3D SPHERE GLOBE (Words wrap around a rotating 3D globe) ─ */
+    /* ── 14. 3D SPHERE GLOBE (Smoothly rotating 3D word globe) ─ */
     else if (choreo === 'sphere_globe_3d') {
-      if (Math.abs(dist) <= 13) {
+      if (Math.abs(sDist) <= 13) {
+        const R = Math.min(W, H) * 0.38;
+        const latBase = (((this.idx % 7) - 3) / 3.2) * 0.74;
+        const lat = latBase * Math.min(1, Math.abs(sDist) * 0.9);
+        const lon = sDist * 0.36;
+        const x3 = R * Math.cos(lat) * Math.sin(lon);
+        const y3 = R * Math.sin(lat);
+        const z3 = R * Math.cos(lat) * Math.cos(lon);
+        const fov = R * 2.8;
+        const persp = fov / Math.max(80, fov - z3);
+        const front = (z3 + R) / (2 * R);
+        tx = W * 0.5 + x3 * persp * 1.25;
+        ty = H * 0.49 + y3 * persp;
+        tRotY = Math.max(-72, Math.min(72, (lon * 180 / Math.PI) * 0.65));
         if (dist === 0) {
-          tx = W * 0.5;
-          ty = H * 0.49;
           tSz = baseSize * 0.96 * beatScale;
-          tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.11;
+          tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; tRotY = 0; sk = 0.09;
         } else {
-          const R = Math.min(W, H) * 0.37;
-          const lon = dist * 0.52 + Math.sin(tf * 0.25) * 0.12;
-          const lat = Math.sin(dist * 0.95 + this.idx * 0.45) * 0.72;
-          const x3 = R * Math.cos(lat) * Math.sin(lon);
-          const y3 = R * Math.sin(lat) + (dist * H * 0.015);
-          const z3 = R * Math.cos(lat) * Math.cos(lon);
-          const fov = R * 2.6;
-          const persp = fov / Math.max(80, fov - z3);
-          const frontFactor = (z3 + R) / (2 * R); // 0 = back of globe, 1 = front
-          tx = W * 0.5 + x3 * persp * 1.25;
-          ty = H * 0.49 + y3 * persp;
-          tSz = baseSize * (0.20 + frontFactor * 0.34) * persp;
-          tAlpha = Math.max(0.06, 0.10 + Math.pow(frontFactor, 1.3) * 0.72);
-          tBlur = frontFactor < 0.42 ? (0.42 - frontFactor) * 4.5 : 0;
-          tGlow = frontFactor > 0.7 ? 0.24 : 0;
-          tRot = Math.sin(lon) * Math.sin(lat) * 14;
-          sk = 0.085;
+          tSz = baseSize * (0.20 + front * 0.34) * persp;
+          tAlpha = Math.max(0.05, Math.pow(front, 1.4) * 0.78);
+          tBlur = front < 0.42 ? (0.42 - front) * 4.2 : 0;
+          tGlow = front > 0.72 ? 0.25 : 0;
+          tRot = 0;
+          sk = 0.08;
         }
       }
     }
 
-    /* ── 15. 3D HELIX SPIRAL (Vertical 3D DNA ribbon of lyrics) ─────── */
+    /* ── 15. 3D HELIX SPIRAL (Smooth continuous 3D DNA ribbon) ─ */
     else if (choreo === 'helix_spiral_3d') {
-      if (Math.abs(dist) <= 10) {
+      if (Math.abs(sDist) <= 10) {
+        const ang = sDist * 0.56;
+        const Rx = W * 0.28, Rz = 260;
+        const x3 = Math.sin(ang) * Rx;
+        const z3 = Math.cos(ang) * Rz;
+        const persp = 720 / Math.max(140, 720 - z3);
+        const front = (z3 + Rz) / (2 * Rz);
+        tx = W * 0.5 + x3 * persp;
+        ty = H * 0.50 + sDist * H * 0.052;
+        tRotY = Math.max(-68, Math.min(68, Math.sin(ang) * 46));
         if (dist === 0) {
-          tx = W * 0.5; ty = H * 0.49;
           tSz = baseSize * 0.94 * beatScale;
-          tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.12;
+          tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; tRotY = 0; sk = 0.09;
         } else {
-          const ang = dist * 0.68 + tf * 0.18;
-          const Rx = W * 0.30, Rz = 260;
-          const x3 = Math.sin(ang) * Rx;
-          const z3 = Math.cos(ang) * Rz;
-          const persp = 680 / Math.max(120, 680 - z3);
-          const front = (z3 + Rz) / (2 * Rz);
-          tx = W * 0.5 + x3 * persp;
-          ty = H * 0.49 + dist * H * 0.065;
-          tSz = baseSize * (0.22 + front * 0.30) * persp;
-          tAlpha = Math.max(0.08, 0.14 + front * 0.68);
+          tSz = baseSize * (0.20 + front * 0.30) * persp;
+          tAlpha = Math.max(0.06, Math.pow(front, 1.3) * 0.76);
           tBlur = front < 0.45 ? (0.45 - front) * 3.5 : 0;
-          tGlow = front > 0.7 ? 0.2 : 0;
-          tRot = Math.cos(ang) * 8;
-          sk = 0.09;
+          tGlow = front > 0.72 ? 0.22 : 0;
+          tRot = 0;
+          sk = 0.08;
         }
       }
     }
 
-    /* ── 16. 3D CAROUSEL RING (Tilted 3D stage turntable) ─────────── */
+    /* ── 16. 3D CAROUSEL RING (Smooth 3D stage turntable) ────── */
     else if (choreo === 'carousel_ring_3d') {
-      if (Math.abs(dist) <= 9) {
+      if (Math.abs(sDist) <= 9) {
+        const ang = sDist * 0.54;
+        const Rx = W * 0.36, Rz = 280;
+        const x3 = Math.sin(ang) * Rx;
+        const z3 = Math.cos(ang) * Rz;
+        const persp = 720 / Math.max(140, 720 - z3);
+        const front = (z3 + Rz) / (2 * Rz);
+        tx = W * 0.5 + x3 * persp;
+        ty = H * 0.50 - z3 * 0.26 + Math.sin(ang) * H * 0.05;
+        tRotY = Math.max(-68, Math.min(68, Math.sin(ang) * 46));
         if (dist === 0) {
-          tx = W * 0.5; ty = H * 0.50;
           tSz = baseSize * 0.94 * beatScale;
-          tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.12;
+          tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; tRotY = 0; sk = 0.09;
         } else {
-          const ang = dist * 0.58;
-          const Rx = W * 0.36, Rz = 280;
-          const x3 = Math.sin(ang) * Rx;
-          const z3 = Math.cos(ang) * Rz;
-          const persp = 720 / Math.max(140, 720 - z3);
-          const front = (z3 + Rz) / (2 * Rz);
-          tx = W * 0.5 + x3 * persp;
-          ty = H * 0.50 - z3 * 0.28 + Math.sin(ang) * H * 0.06;
           tSz = baseSize * (0.22 + front * 0.30) * persp;
-          tAlpha = Math.max(0.08, 0.12 + front * 0.70);
+          tAlpha = Math.max(0.06, Math.pow(front, 1.3) * 0.76);
           tBlur = front < 0.45 ? (0.45 - front) * 3.2 : 0;
-          tGlow = front > 0.7 ? 0.22 : 0;
-          tRot = Math.sin(ang) * 6;
-          sk = 0.10;
+          tGlow = front > 0.72 ? 0.22 : 0;
+          tRot = 0;
+          sk = 0.08;
         }
       }
     }
@@ -3006,6 +3013,7 @@ class WordObj {
     this.blur += (tBlur - this.blur) * Math.min(0.16, 0.10 * paceFactor);
     this.glow += (tGlow - this.glow) * lp;
     this.rot += (tRot - this.rot) * Math.min(0.15, 0.08 * paceFactor);
+    this.rotY = (this.rotY || 0) + (tRotY - (this.rotY || 0)) * 0.10;
   }
 
   render(motion, choreo) {
@@ -3057,7 +3065,7 @@ class WordObj {
       `letter-spacing:${spacing};` +
       `text-transform:${upper};` +
       `opacity:${Math.min(1, this.alpha)};` +
-      `transform:translate(-50%,-50%) rotate(${this.rot}deg);` +
+      `transform:translate(-50%,-50%) perspective(900px) rotateY(${(this.rotY || 0).toFixed(1)}deg) rotate(${this.rot}deg);` +
       `filter:${blurStr};` +
       `text-shadow:${shadow};` +
       `color:${textCol};` +
