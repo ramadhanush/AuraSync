@@ -645,13 +645,101 @@ const FxEngine = (() => {
   let _beatEnergy = 0;
   let _noLyricsActive = false;
   let _noLyricsBpm = 105;
-  let _lastKick = 0, _lastSnare = 0, _lastHat = 0;
-  let _kickE = 0, _snareE = 0, _hatE = 0;
-  let _sKick = 0, _sSnare = 0, _sHat = 0;
+  let _noLyricsStyle = 'auto';
+  let _noLyricsSeed = 1;
+  let _colorGradient = 'auto';
+  let _fontColorOverride = 'auto';
+  let _lastSub = 0, _lastKick = 0, _lastSnare = 0, _lastHat = 0;
+  let _subE = 0, _kickE = 0, _snareE = 0, _hatE = 0;
+  let _sSub = 0, _sKick = 0, _sSnare = 0, _sHat = 0;
+  let _nlOrbitAngle = 0, _nlGridScroll = 0;
+  let _nlStars = [], _nlTrailStars = [], _nlMeteors = [], _nlElements = [], _nlRipples = [], _nlStreaks = [];
+
+  const NO_LYRICS_MODES = ['starlight_trails', 'fluid_aurora', 'orbital_cosmos', 'prism_swarm', 'cyber_horizon', 'nebula_ripples'];
+  const COLOR_GRADIENTS = {
+    aurora:    { c1: '#22d3ee', c2: '#34d399', c3: '#a855f7', sky: ['#020814', '#061626', '#01040a'] },
+    sunset:    { c1: '#f97316', c2: '#ec4899', c3: '#facc15', sky: ['#14050c', '#220918', '#090206'] },
+    cosmic:    { c1: '#a855f7', c2: '#38bdf8', c3: '#f472b6', sky: ['#070414', '#110828', '#03020a'] },
+    moonlight: { c1: '#e2e8f0', c2: '#60a5fa', c3: '#818cf8', sky: ['#02040c', '#060c1f', '#010206'] },
+    ocean:     { c1: '#0ea5e9', c2: '#2dd4bf', c3: '#38bdf8', sky: ['#010a14', '#031829', '#01050a'] },
+    cyber:     { c1: '#f43f5e', c2: '#06b6d4', c3: '#a855f7', sky: ['#090212', '#150426', '#040108'] },
+    solar:     { c1: '#fbbf24', c2: '#f97316', c3: '#fef08a', sky: ['#120902', '#201104', '#080401'] },
+    emerald:   { c1: '#10b981', c2: '#a3e635', c3: '#2dd4bf', sky: ['#02100a', '#051e13', '#010805'] }
+  };
 
   function setNoLyricsMode(active, bpm = 105) {
     _noLyricsActive = !!active;
     _noLyricsBpm = bpm || 105;
+  }
+
+  function setNoLyricsStyle(style, seedStr = '') {
+    _noLyricsStyle = style || 'auto';
+    if (seedStr) _noLyricsSeed = hashSeed(seedStr);
+  }
+
+  function setColorGradient(grad, fontColor = 'auto') {
+    _colorGradient = grad || 'auto';
+    _fontColorOverride = fontColor || 'auto';
+  }
+
+  function _getActiveColors() {
+    if (_colorGradient !== 'auto' && COLOR_GRADIENTS[_colorGradient]) {
+      return COLOR_GRADIENTS[_colorGradient];
+    }
+    const a1 = document.documentElement.style.getPropertyValue('--accent').trim() || '#1DB954';
+    const a2 = document.documentElement.style.getPropertyValue('--accent2').trim() || '#a855f7';
+    const a3 = document.documentElement.style.getPropertyValue('--lyric-glow').trim() || a1;
+    const hasFc = _fontColorOverride && _fontColorOverride !== 'auto';
+    return {
+      c1: hasFc ? _fontColorOverride : a1,
+      c2: a2,
+      c3: hasFc ? a1 : a3,
+      sky: ['#020510', '#070e22', '#010207']
+    };
+  }
+
+  function _ensureNoLyricsPools() {
+    if (_nlStars.length) return;
+    for (let i = 0; i < 130; i++) {
+      _nlStars.push({
+        x: Math.random(), y: Math.random(),
+        r: 0.6 + Math.random() * 1.9,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.8 + Math.random() * 1.8,
+        band: i % 3
+      });
+    }
+    for (let i = 0; i < 72; i++) {
+      _nlTrailStars.push({
+        angle: Math.random() * Math.PI * 2,
+        dist: 0.08 + Math.random() * 0.68,
+        speed: (0.14 + Math.random() * 0.24) * (i % 5 === 0 ? 1.35 : 1),
+        size: 1.0 + Math.random() * 2.1,
+        band: i % 3
+      });
+    }
+    for (let i = 0; i < 42; i++) {
+      const layer = i % 3; // 0: deep slow orb, 1: mid diamond/shard, 2: fast sparkle
+      _nlElements.push({
+        x: Math.random(), y: Math.random(),
+        vx: (Math.random() - 0.5) * (0.0005 + layer * 0.0006),
+        vy: (Math.random() - 0.5) * (0.0005 + layer * 0.0006),
+        size: layer === 0 ? (26 + Math.random() * 34) : (layer === 1 ? (10 + Math.random() * 14) : (3 + Math.random() * 4.5)),
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.025,
+        phase: Math.random() * Math.PI * 2,
+        layer,
+        colorIdx: i % 3
+      });
+    }
+    for (let i = 0; i < 18; i++) {
+      _nlStreaks.push({
+        lane: (Math.random() - 0.5) * 2.4,
+        z: Math.random(),
+        speed: 0.006 + Math.random() * 0.01,
+        colorIdx: i % 3
+      });
+    }
   }
 
   function _traceFluidBlob(cx, cy, baseR, amp, lobes, phase, pts = 96) {
@@ -669,79 +757,130 @@ const FxEngine = (() => {
     ctx.closePath();
   }
 
-  function _drawDancingShapes(t) {
-    if (!_noLyricsActive) return;
-    const now = performance.now();
-    const beatMs = 60000 / Math.max(55, Math.min(180, _noLyricsBpm));
+  function _drawStarlightTrails(t, cols, lowEnd) {
+    // Simple deep night sky backdrop with subtle Milky Way tint reacting to Sub-Bass
+    const skyG = ctx.createRadialGradient(W * 0.5, H * 0.42, 0, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+    skyG.addColorStop(0, cols.sky[1]);
+    skyG.addColorStop(0.55, cols.sky[0]);
+    skyG.addColorStop(1, cols.sky[2]);
+    ctx.fillStyle = skyG;
+    ctx.globalAlpha = 0.86;
+    ctx.fillRect(0, 0, W, H);
 
-    if (now - _lastKick >= beatMs) {
-      _lastKick = now;
-      _kickE = 1.0;
-      pulseReactor(0.62);
-    }
-    if (now - _lastSnare >= beatMs * 0.5) {
-      _lastSnare = now;
-      if ((Math.floor(now / (beatMs * 0.5)) % 2) === 1) {
-        _snareE = 0.85;
-        pulseReactor(0.32);
-      }
-    }
-    if (now - _lastHat >= beatMs * 0.25) {
-      _lastHat = now;
-      _hatE = 0.65;
-    }
-
-    _kickE *= 0.90;
-    _snareE *= 0.87;
-    _hatE *= 0.82;
-
-    _sKick  += (_kickE  - _sKick)  * 0.14;
-    _sSnare += (_snareE - _sSnare) * 0.16;
-    _sHat   += (_hatE   - _sHat)   * 0.18;
-
-    const accent = document.documentElement.style.getPropertyValue('--accent').trim() || '#1DB954';
-    const accent2 = document.documentElement.style.getPropertyValue('--accent2').trim() || '#a855f7';
-    const cx = W * 0.5, cy = H * 0.49;
-    const baseR = Math.min(W, H) * 0.17;
-
-    ctx.save();
+    // Subtle colored night-sky nebula glow (Sub-Bass)
     ctx.globalCompositeOperation = 'screen';
+    const nebR = Math.max(W, H) * (0.42 + _sSub * 0.14);
+    const nebG = ctx.createRadialGradient(W * 0.5, H * 0.48, 0, W * 0.5, H * 0.48, nebR);
+    nebG.addColorStop(0, cols.c1 + '22');
+    nebG.addColorStop(0.5, cols.c2 + '14');
+    nebG.addColorStop(1, 'transparent');
+    ctx.globalAlpha = 0.55 + _sSub * 0.35;
+    ctx.fillStyle = nebG;
+    ctx.fillRect(0, 0, W, H);
 
-    // Layer 1: Outer thick filled fluid aura blob (Kick)
-    const rOuter = baseR * (1.18 + _sKick * 0.28);
+    // Twinkling stars (Hi-Hat)
+    const starCount = lowEnd ? 75 : _nlStars.length;
+    for (let i = 0; i < starCount; i++) {
+      const s = _nlStars[i];
+      const sx = s.x * W, sy = s.y * H;
+      const tw = 0.5 + 0.5 * Math.sin(t * s.speed + s.phase);
+      const col = s.band === 0 ? '#ffffff' : (s.band === 1 ? cols.c1 : cols.c2);
+      ctx.globalAlpha = Math.min(1, 0.22 + tw * 0.45 + _sHat * 0.38);
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(sx, sy, s.r * (0.85 + _sHat * 0.45), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Curved star trails around celestial pole (Kick drives trail length & speed)
+    const cx = W * 0.5, cy = H * 0.46;
+    const maxR = Math.hypot(W, H) * 0.56;
+    _nlOrbitAngle += 0.0022 + _sKick * 0.0075;
+    const trailSpan = 0.065 + _sKick * 0.19 + _sSub * 0.05;
+    const trailCount = lowEnd ? 40 : _nlTrailStars.length;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < trailCount; i++) {
+      const ts = _nlTrailStars[i];
+      const aEnd = ts.angle + _nlOrbitAngle * ts.speed;
+      const aStart = aEnd - trailSpan * ts.speed;
+      const r = ts.dist * maxR;
+      const x1 = cx + Math.cos(aStart) * r, y1 = cy + Math.sin(aStart) * r;
+      const x2 = cx + Math.cos(aEnd) * r,   y2 = cy + Math.sin(aEnd) * r;
+      const col = ts.band === 0 ? cols.c1 : (ts.band === 1 ? cols.c2 : cols.c3);
+      const grad = ctx.createLinearGradient(x1, y1, x2, y2);
+      grad.addColorStop(0, col + '00');
+      grad.addColorStop(0.6, col + '88');
+      grad.addColorStop(1, '#ffffff');
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = ts.size * (0.9 + _sKick * 0.65);
+      ctx.globalAlpha = 0.38 + _sKick * 0.48;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, aStart, aEnd);
+      ctx.stroke();
+    }
+
+    // Shooting stars / flying comets (Snare)
+    for (let i = _nlMeteors.length - 1; i >= 0; i--) {
+      const m = _nlMeteors[i];
+      m.x += m.vx * (1 + _sSnare * 0.8);
+      m.y += m.vy * (1 + _sSnare * 0.8);
+      m.life -= 0.016;
+      if (m.life <= 0) { _nlMeteors.splice(i, 1); continue; }
+      const tx = m.x - m.vx * m.len, ty = m.y - m.vy * m.len;
+      const mg = ctx.createLinearGradient(tx, ty, m.x, m.y);
+      mg.addColorStop(0, m.col + '00');
+      mg.addColorStop(0.7, m.col + 'aa');
+      mg.addColorStop(1, '#ffffff');
+      ctx.strokeStyle = mg;
+      ctx.lineWidth = 2.6 + _sSnare * 1.4;
+      ctx.globalAlpha = Math.min(1, m.life * 1.4);
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(m.x, m.y);
+      ctx.stroke();
+    }
+  }
+
+  function _drawFluidAurora(t, cols, lowEnd) {
+    const cx = W * 0.5, cy = H * 0.49;
+    const baseR = Math.min(W, H) * 0.175;
+
+    // Layer 1: Outer thick filled fluid aura blob (Sub-Bass + Kick)
+    const rOuter = baseR * (1.18 + _sSub * 0.16 + _sKick * 0.24);
     _traceFluidBlob(cx, cy, rOuter, baseR * (0.14 + _sKick * 0.18), 5, t * 0.9);
-    const gOuter = ctx.createRadialGradient(cx, cy, rOuter * 0.15, cx, cy, rOuter * 1.25);
-    gOuter.addColorStop(0, accent + '55');
-    gOuter.addColorStop(0.55, accent2 + '33');
-    gOuter.addColorStop(1, accent2 + '00');
+    const gOuter = ctx.createRadialGradient(cx, cy, rOuter * 0.15, cx, cy, rOuter * 1.28);
+    gOuter.addColorStop(0, cols.c1 + '55');
+    gOuter.addColorStop(0.55, cols.c2 + '33');
+    gOuter.addColorStop(1, cols.c3 + '00');
     ctx.fillStyle = gOuter;
     ctx.fill();
 
     // Layer 2: Thick glowing fluid ribbon ring (Snare)
-    const rMid = baseR * (0.86 + _sSnare * 0.20);
-    _traceFluidBlob(cx, cy, rMid, baseR * (0.10 + _sSnare * 0.14), 6, -t * 1.25);
+    const rMid = baseR * (0.86 + _sSnare * 0.22);
+    _traceFluidBlob(cx, cy, rMid, baseR * (0.10 + _sSnare * 0.15), 6, -t * 1.25);
     const gRing = ctx.createLinearGradient(cx - rMid, cy - rMid, cx + rMid, cy + rMid);
-    gRing.addColorStop(0, accent);
-    gRing.addColorStop(1, accent2);
+    gRing.addColorStop(0, cols.c1);
+    gRing.addColorStop(0.5, cols.c2);
+    gRing.addColorStop(1, cols.c3);
     ctx.strokeStyle = gRing;
     ctx.lineWidth = Math.max(10, baseR * (0.11 + _sSnare * 0.08));
-    ctx.globalAlpha = 0.42 + _sSnare * 0.35;
-    if (!window.__LV_LOW_END) { ctx.shadowColor = accent; ctx.shadowBlur = 28; }
+    ctx.globalAlpha = 0.44 + _sSnare * 0.36;
+    if (!lowEnd) { ctx.shadowColor = cols.c1; ctx.shadowBlur = 28; }
     ctx.stroke();
     ctx.shadowBlur = 0;
 
-    // Layer 3: Thick rounded fluid spectrum capsules orbiting the ring (Hi-Hat + Snare)
+    // Layer 3: Thick rounded fluid spectrum capsules orbiting the ring (Hi-Hat + Kick)
     const bars = 28;
     ctx.lineCap = 'round';
     ctx.lineWidth = Math.max(6, baseR * 0.065);
     for (let i = 0; i < bars; i++) {
       const a = (Math.PI * 2 * i / bars) + t * 0.28;
       const wave = 0.5 + 0.5 * Math.sin(i * 0.65 + t * 3.8);
-      const e = (i % 2 === 0) ? _sKick : _sHat;
+      const e = (i % 3 === 0) ? _sKick : (i % 3 === 1 ? _sSnare : _sHat);
       const rIn = baseR * (1.02 + wave * 0.08);
-      const rOut = rIn + baseR * (0.08 + e * 0.36 * (0.55 + 0.45 * wave));
-      ctx.strokeStyle = i % 2 === 0 ? accent : accent2;
-      ctx.globalAlpha = 0.28 + e * 0.48;
+      const rOut = rIn + baseR * (0.08 + e * 0.38 * (0.55 + 0.45 * wave));
+      ctx.strokeStyle = i % 3 === 0 ? cols.c1 : (i % 3 === 1 ? cols.c2 : cols.c3);
+      ctx.globalAlpha = 0.28 + e * 0.5;
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn);
       ctx.lineTo(cx + Math.cos(a) * rOut, cy + Math.sin(a) * rOut);
@@ -749,16 +888,337 @@ const FxEngine = (() => {
     }
 
     // Layer 4: Inner luminous liquid core orb (Kick + Hi-Hat)
-    const rCore = baseR * (0.48 + _sKick * 0.18 + _sHat * 0.06);
+    const rCore = baseR * (0.48 + _sKick * 0.18 + _sHat * 0.07);
     _traceFluidBlob(cx, cy, rCore, baseR * (0.06 + _sHat * 0.08), 4, t * 1.6);
     const gCore = ctx.createRadialGradient(cx - rCore * 0.2, cy - rCore * 0.2, 0, cx, cy, rCore * 1.15);
     gCore.addColorStop(0, '#ffffffcc');
-    gCore.addColorStop(0.45, accent + 'bb');
-    gCore.addColorStop(1, accent2 + '22');
+    gCore.addColorStop(0.45, cols.c1 + 'bb');
+    gCore.addColorStop(1, cols.c2 + '22');
     ctx.globalAlpha = 0.65 + _sKick * 0.30;
     ctx.fillStyle = gCore;
     ctx.fill();
+  }
 
+  function _drawOrbitalCosmos(t, cols, lowEnd) {
+    const cx = W * 0.5, cy = H * 0.48;
+    const baseR = Math.min(W, H) * 0.23;
+
+    // Sub-Bass central ambient core glow
+    const gBg = ctx.createRadialGradient(cx, cy, 0, cx, cy, baseR * (1.4 + _sSub * 0.4));
+    gBg.addColorStop(0, cols.c1 + '38');
+    gBg.addColorStop(0.5, cols.c2 + '18');
+    gBg.addColorStop(1, 'transparent');
+    ctx.fillStyle = gBg;
+    ctx.globalAlpha = 0.7 + _sSub * 0.3;
+    ctx.fillRect(0, 0, W, H);
+
+    // 3 Separate beat-reactive orbital rings
+    const rings = [
+      { r: baseR * (0.55 + _sKick * 0.16), tilt: 0.32, rot: t * 0.4, lw: 4 + _sKick * 4, col: cols.c1, e: _sKick },
+      { r: baseR * (0.92 + _sSnare * 0.14), tilt: -0.45, rot: -t * 0.55, lw: 3.5 + _sSnare * 3.5, col: cols.c2, e: _sSnare },
+      { r: baseR * (1.28 + _sHat * 0.10), tilt: 0.18, rot: t * 0.28, lw: 2.5 + _sHat * 2.5, col: cols.c3, e: _sHat }
+    ];
+
+    rings.forEach((rg, idx) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rg.tilt);
+      ctx.strokeStyle = rg.col;
+      ctx.lineWidth = rg.lw;
+      ctx.globalAlpha = 0.34 + rg.e * 0.48;
+      if (!lowEnd) { ctx.shadowColor = rg.col; ctx.shadowBlur = 18; }
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rg.r, rg.r * 0.42, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Orbiting satellites with glowing comet trails on each ring
+      const satCount = idx === 2 ? 4 : 3;
+      for (let j = 0; j < satCount; j++) {
+        const a = rg.rot * (1.1 + idx * 0.35) + (j * Math.PI * 2 / satCount);
+        const sx = Math.cos(a) * rg.r;
+        const sy = Math.sin(a) * rg.r * 0.42;
+        const tailA = a - (0.28 + rg.e * 0.35);
+        const tx = Math.cos(tailA) * rg.r;
+        const ty = Math.sin(tailA) * rg.r * 0.42;
+
+        const sg = ctx.createLinearGradient(tx, ty, sx, sy);
+        sg.addColorStop(0, rg.col + '00');
+        sg.addColorStop(1, '#ffffff');
+        ctx.strokeStyle = sg;
+        ctx.lineWidth = 4 + rg.e * 4;
+        ctx.lineCap = 'round';
+        ctx.globalAlpha = 0.55 + rg.e * 0.4;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(sx, sy);
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 4.5 + rg.e * 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    });
+  }
+
+  function _drawPrismSwarm(t, cols, lowEnd) {
+    const count = lowEnd ? 24 : _nlElements.length;
+    const palette = [cols.c1, cols.c2, cols.c3];
+
+    for (let i = 0; i < count; i++) {
+      const el = _nlElements[i];
+      const bandE = el.layer === 0 ? _sKick : (el.layer === 1 ? _sSnare : _sHat);
+      const speedBoost = 1 + bandE * (el.layer === 0 ? 1.4 : el.layer === 1 ? 2.6 : 3.4);
+
+      el.x += el.vx * speedBoost + Math.sin(t * 0.7 + el.phase) * 0.0004;
+      el.y += el.vy * speedBoost + Math.cos(t * 0.6 + el.phase) * 0.0004;
+      el.rot += el.vrot * speedBoost;
+
+      if (el.x < -0.1) el.x = 1.1; else if (el.x > 1.1) el.x = -0.1;
+      if (el.y < -0.1) el.y = 1.1; else if (el.y > 1.1) el.y = -0.1;
+
+      const px = el.x * W, py = el.y * H;
+      const col = palette[el.colorIdx];
+      const sz = el.size * (0.9 + bandE * 0.55 + _sSub * 0.15);
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(el.rot);
+      if (el.layer === 0) {
+        // Large soft bokeh orb reacting to Kick & Sub-Bass
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, sz);
+        g.addColorStop(0, col + '88');
+        g.addColorStop(0.55, palette[(el.colorIdx + 1) % 3] + '33');
+        g.addColorStop(1, 'transparent');
+        ctx.globalAlpha = 0.32 + bandE * 0.42;
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(0, 0, sz, 0, Math.PI * 2); ctx.fill();
+      } else if (el.layer === 1) {
+        // Mid glowing diamond shard reacting to Snare
+        ctx.globalAlpha = 0.38 + bandE * 0.52;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.2 + bandE * 1.8;
+        ctx.fillStyle = col + '28';
+        ctx.beginPath();
+        ctx.moveTo(0, -sz);
+        ctx.lineTo(sz * 0.72, 0);
+        ctx.lineTo(0, sz);
+        ctx.lineTo(-sz * 0.72, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // Fast tiny firefly sparks reacting to Hi-Hat
+        ctx.globalAlpha = 0.45 + bandE * 0.55;
+        ctx.fillStyle = '#ffffff';
+        if (!lowEnd) { ctx.shadowColor = col; ctx.shadowBlur = 12; }
+        ctx.beginPath(); ctx.arc(0, 0, sz * 0.65, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+      ctx.restore();
+    }
+  }
+
+  function _drawCyberHorizon(t, cols, lowEnd) {
+    const horizonY = H * 0.54;
+    const cx = W * 0.5;
+
+    // Sky stars (Hi-Hat)
+    const starN = lowEnd ? 35 : 70;
+    for (let i = 0; i < starN; i++) {
+      const s = _nlStars[i];
+      const sy = s.y * horizonY * 0.92;
+      ctx.globalAlpha = 0.2 + _sHat * 0.55 * (0.5 + 0.5 * Math.sin(t * 2 + s.phase));
+      ctx.fillStyle = i % 2 === 0 ? '#ffffff' : cols.c3;
+      ctx.beginPath(); ctx.arc(s.x * W, sy, s.r * 0.9, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Horizon glowing gradient sun (Kick + Sub-Bass)
+    const sunR = Math.min(W, H) * (0.17 + _sKick * 0.035 + _sSub * 0.02);
+    const sunG = ctx.createLinearGradient(cx, horizonY - sunR * 1.4, cx, horizonY);
+    sunG.addColorStop(0, cols.c3);
+    sunG.addColorStop(0.5, cols.c1);
+    sunG.addColorStop(1, cols.c2);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, W, horizonY);
+    ctx.clip();
+    ctx.globalAlpha = 0.55 + _sKick * 0.35;
+    if (!lowEnd) { ctx.shadowColor = cols.c1; ctx.shadowBlur = 35; }
+    ctx.fillStyle = sunG;
+    ctx.beginPath();
+    ctx.arc(cx, horizonY - sunR * 0.15, sunR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.restore();
+
+    // Horizon glow line
+    const hg = ctx.createLinearGradient(0, horizonY, W, horizonY);
+    hg.addColorStop(0, cols.c1 + '00');
+    hg.addColorStop(0.5, cols.c2);
+    hg.addColorStop(1, cols.c3 + '00');
+    ctx.strokeStyle = hg;
+    ctx.lineWidth = 2.5 + _sKick * 3;
+    ctx.globalAlpha = 0.65 + _sKick * 0.35;
+    ctx.beginPath(); ctx.moveTo(0, horizonY); ctx.lineTo(W, horizonY); ctx.stroke();
+
+    // Perspective floor grid (Snare drives scroll speed & glow)
+    _nlGridScroll = (_nlGridScroll + 0.012 + _sSnare * 0.028) % 1;
+    ctx.strokeStyle = cols.c1;
+    ctx.lineWidth = 1.4;
+    ctx.globalAlpha = 0.22 + _sSnare * 0.34;
+    for (let i = -8; i <= 8; i++) {
+      ctx.beginPath();
+      ctx.moveTo(cx + i * (W * 0.035), horizonY);
+      ctx.lineTo(cx + i * (W * 0.24), H);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 10; i++) {
+      const p = (i + _nlGridScroll) / 10;
+      const y = horizonY + (p * p) * (H - horizonY);
+      ctx.globalAlpha = (0.15 + _sSnare * 0.35) * p;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    // Flying light streaks along lanes (Kick + Hat)
+    const palette = [cols.c1, cols.c2, cols.c3];
+    for (let i = 0; i < _nlStreaks.length; i++) {
+      const st = _nlStreaks[i];
+      st.z += st.speed * (1 + _sKick * 2.2);
+      if (st.z > 1) st.z = 0.04;
+      const z1 = st.z, z2 = Math.min(1, st.z + 0.12 + _sHat * 0.08);
+      const x1 = cx + st.lane * W * 0.22 * (z1 * z1);
+      const y1 = horizonY + (z1 * z1) * (H - horizonY);
+      const x2 = cx + st.lane * W * 0.22 * (z2 * z2);
+      const y2 = horizonY + (z2 * z2) * (H - horizonY);
+      ctx.strokeStyle = palette[st.colorIdx];
+      ctx.lineWidth = 2 + z2 * 3;
+      ctx.globalAlpha = (0.35 + _sKick * 0.5) * z1;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    }
+  }
+
+  function _drawNebulaRipples(t, cols, lowEnd) {
+    const cx = W * 0.5, cy = H * 0.5;
+    const maxR = Math.min(W, H) * 0.48;
+
+    // Bioluminescent expanding ripples (Kick + Snare)
+    for (let i = _nlRipples.length - 1; i >= 0; i--) {
+      const rp = _nlRipples[i];
+      rp.r += rp.vr * (1 + _sSub * 0.5);
+      rp.alpha *= 0.972;
+      if (rp.alpha < 0.02 || rp.r > maxR * 1.35) { _nlRipples.splice(i, 1); continue; }
+      ctx.strokeStyle = rp.col;
+      ctx.lineWidth = rp.lw;
+      ctx.globalAlpha = rp.alpha;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rp.r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 3 flowing sine-wave light ribbons (Sub-Bass + Snare)
+    const palette = [cols.c1, cols.c2, cols.c3];
+    for (let r = 0; r < 3; r++) {
+      const amp = H * (0.045 + r * 0.015 + _sSub * 0.05 + _sSnare * 0.04);
+      ctx.strokeStyle = palette[r];
+      ctx.lineWidth = 3 + (r === 1 ? _sSnare * 3 : _sKick * 2.5);
+      ctx.globalAlpha = 0.35 + _sSnare * 0.35;
+      ctx.beginPath();
+      const step = lowEnd ? 28 : 14;
+      for (let x = 0; x <= W; x += step) {
+        const y = cy + Math.sin(x * 0.005 + t * (1.2 + r * 0.4) + r * 2.1) * amp
+                     + Math.cos(x * 0.009 - t * 0.8) * (amp * 0.4);
+        x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    // Drifting glowing spores (Hi-Hat)
+    const sporeN = lowEnd ? 18 : 34;
+    for (let i = 0; i < sporeN; i++) {
+      const el = _nlElements[i];
+      el.y -= 0.0008 * (1 + _sHat * 2.5);
+      if (el.y < -0.05) el.y = 1.05;
+      const sx = el.x * W + Math.sin(t + el.phase) * 18;
+      const sy = el.y * H;
+      ctx.fillStyle = palette[i % 3];
+      ctx.globalAlpha = 0.25 + _sHat * 0.55;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2.2 + _sHat * 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function _drawDancingShapes(t) {
+    if (!_noLyricsActive) return;
+    _ensureNoLyricsPools();
+    const now = performance.now();
+    const beatMs = 60000 / Math.max(55, Math.min(180, _noLyricsBpm));
+
+    // 4 independent beat bands: Sub-Bass (bar swell), Kick (beat), Snare (2 & 4), Hi-Hat (8th/16th)
+    if (now - _lastSub >= beatMs * 2) {
+      _lastSub = now;
+      _subE = 1.0;
+    }
+    if (now - _lastKick >= beatMs) {
+      _lastKick = now;
+      _kickE = 1.0;
+      pulseReactor(0.62);
+      const cols = _getActiveColors();
+      _nlRipples.push({ r: Math.min(W, H) * 0.05, vr: 3.4, lw: 4.5, alpha: 0.72, col: cols.c1 });
+    }
+    if (now - _lastSnare >= beatMs * 0.5) {
+      _lastSnare = now;
+      if ((Math.floor(now / (beatMs * 0.5)) % 2) === 1) {
+        _snareE = 0.88;
+        pulseReactor(0.32);
+        const cols = _getActiveColors();
+        _nlRipples.push({ r: Math.min(W, H) * 0.04, vr: 2.6, lw: 3.0, alpha: 0.55, col: cols.c2 });
+        if (_nlMeteors.length < 6) {
+          const fromLeft = Math.random() > 0.5;
+          _nlMeteors.push({
+            x: fromLeft ? Math.random() * W * 0.45 : W * (0.55 + Math.random() * 0.45),
+            y: Math.random() * H * 0.35,
+            vx: (fromLeft ? 1 : -1) * (8 + Math.random() * 6),
+            vy: 3.5 + Math.random() * 4,
+            len: 10 + Math.random() * 8,
+            life: 1.0,
+            col: Math.random() > 0.5 ? cols.c1 : cols.c3
+          });
+        }
+      }
+    }
+    if (now - _lastHat >= beatMs * 0.25) {
+      _lastHat = now;
+      _hatE = 0.68;
+    }
+
+    _subE   *= 0.94;
+    _kickE  *= 0.90;
+    _snareE *= 0.87;
+    _hatE   *= 0.82;
+
+    _sSub   += (_subE   - _sSub)   * 0.10;
+    _sKick  += (_kickE  - _sKick)  * 0.14;
+    _sSnare += (_snareE - _sSnare) * 0.16;
+    _sHat   += (_hatE   - _sHat)   * 0.18;
+
+    const cols = _getActiveColors();
+    const lowEnd = !!window.__LV_LOW_END;
+    const mode = (_noLyricsStyle && _noLyricsStyle !== 'auto')
+      ? _noLyricsStyle
+      : NO_LYRICS_MODES[_noLyricsSeed % NO_LYRICS_MODES.length];
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    if (mode === 'starlight_trails')      _drawStarlightTrails(t, cols, lowEnd);
+    else if (mode === 'orbital_cosmos')   _drawOrbitalCosmos(t, cols, lowEnd);
+    else if (mode === 'prism_swarm')      _drawPrismSwarm(t, cols, lowEnd);
+    else if (mode === 'cyber_horizon')    _drawCyberHorizon(t, cols, lowEnd);
+    else if (mode === 'nebula_ripples')   _drawNebulaRipples(t, cols, lowEnd);
+    else                                  _drawFluidAurora(t, cols, lowEnd);
     ctx.restore();
   }
 
@@ -1132,7 +1592,7 @@ const FxEngine = (() => {
     });
   }
 
-  return { init, draw, triggerWordFX, setMode, setConstellationPts, setSpotlight, pulseReactor, setReactorMode, setNoLyricsMode, getBeatEnergy: () => _beatEnergy, REACTOR_MODES };
+  return { init, draw, triggerWordFX, setMode, setConstellationPts, setSpotlight, pulseReactor, setReactorMode, setNoLyricsMode, setNoLyricsStyle, setColorGradient, COLOR_GRADIENTS, getBeatEnergy: () => _beatEnergy, REACTOR_MODES };
 })();
 
 /* ─────────────────────────────────────────────────────
@@ -1955,6 +2415,17 @@ const Visualizer = {
     document.body.classList.toggle('low-end', isLow);
   },
 
+  _colorGradient: 'auto',
+  _fontColorOverride: 'auto',
+  setNoLyricsStyle(style, seedStr = '') {
+    FxEngine.setNoLyricsStyle(style, seedStr);
+  },
+  setColorGradient(grad, fontColor = 'auto') {
+    this._colorGradient = grad || 'auto';
+    this._fontColorOverride = fontColor || 'auto';
+    FxEngine.setColorGradient(this._colorGradient, this._fontColorOverride);
+  },
+
   applyVibe(vibeName, theme, customPalette = null, trackSeedStr = '', choreoOverride = 'auto', reactorOverride = 'auto') {
     const v = VIBES[vibeName] || VIBES.dreamy;
     const seed = hashSeed(trackSeedStr || vibeName);
@@ -1972,7 +2443,15 @@ const Visualizer = {
     this._curSeed = seed;
     this._curChoreoOverride = choreoOverride;
 
-    BgEngine.applyVibe(vibeName, customPalette);
+    let effectivePalette = customPalette;
+    const cg = FxEngine.COLOR_GRADIENTS[this._colorGradient];
+    if (cg) {
+      effectivePalette = { bg: cg.sky, accent: cg.c1, accent2: cg.c2, glow: cg.c3 };
+    } else if (this._fontColorOverride && this._fontColorOverride !== 'auto') {
+      effectivePalette = { ...(customPalette || {}), accent: this._fontColorOverride, glow: this._fontColorOverride };
+    }
+
+    BgEngine.applyVibe(vibeName, effectivePalette);
     FxEngine.setMode(v.fx);
     FxEngine.setReactorMode(reactor);
     document.documentElement.style.setProperty('--lyric-font', v.motion?.font || "'Space Grotesk', sans-serif");

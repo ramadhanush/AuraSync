@@ -25,7 +25,9 @@ const S = {
     npStyle:   'floating_vinyl',
     perfMode:  'auto',
     fontColor: 'auto',
-    fontFamily:'auto'
+    fontFamily:'auto',
+    noLyricsStyle: 'auto',
+    colorGradient: 'auto'
   }
 };
 
@@ -86,7 +88,9 @@ const D = {
   npStyleSelect: document.getElementById('np-style-select'),
   perfSelect:    document.getElementById('perf-select'),
   fontColorSelect: document.getElementById('font-color-select'),
-  fontFamilySelect: document.getElementById('font-family-select')
+  fontFamilySelect: document.getElementById('font-family-select'),
+  noLyricsSelect: document.getElementById('no-lyrics-select'),
+  gradientSelect: document.getElementById('gradient-select')
 };
 
 /* ═══ Helpers ══════════════════════════════════════════ */
@@ -145,12 +149,15 @@ function applyActiveVibe() {
 }
 
 function applySettings(reapplyVibe = false) {
-  const { wordSize, bgEnabled, showAll, singBar, keepControlsOpen, npStyle, perfMode, fontColor, fontFamily } = S.settings;
+  const { wordSize, bgEnabled, showAll, singBar, keepControlsOpen, npStyle, perfMode, fontColor, fontFamily, noLyricsStyle, colorGradient } = S.settings;
   document.documentElement.style.setProperty('--lyric-text-color', fontColor || 'auto');
   document.documentElement.style.setProperty('--lyric-font-override', fontFamily || 'auto');
   if (fontFamily && fontFamily !== 'auto') {
     document.documentElement.style.setProperty('--lyric-font', fontFamily);
   }
+  const seedStr = S.track ? (S.track.trackId || S.track.trackName) : 'preview';
+  if (Visualizer.setNoLyricsStyle) Visualizer.setNoLyricsStyle(noLyricsStyle || 'auto', seedStr);
+  if (Visualizer.setColorGradient) Visualizer.setColorGradient(colorGradient || 'auto', fontColor || 'auto');
   Visualizer.setEnabled(bgEnabled);
   if (Visualizer.setPerfMode) Visualizer.setPerfMode(perfMode || 'auto');
   if (Visualizer.wordUniverse) {
@@ -187,6 +194,8 @@ function loadSettings() {
   D.perfSelect.value    = S.settings.perfMode || 'auto';
   if (D.fontColorSelect) D.fontColorSelect.value = S.settings.fontColor || 'auto';
   if (D.fontFamilySelect) D.fontFamilySelect.value = S.settings.fontFamily || 'auto';
+  if (D.noLyricsSelect) D.noLyricsSelect.value = S.settings.noLyricsStyle || 'auto';
+  if (D.gradientSelect) D.gradientSelect.value = S.settings.colorGradient || 'auto';
   const savedSync = localStorage.getItem('lv_sync');
   S.syncOffsetMs = savedSync !== null ? Number(savedSync) : 250;
   D.syncLabel.textContent = (S.syncOffsetMs > 0 ? '+' : '') + S.syncOffsetMs + 'ms';
@@ -613,13 +622,25 @@ function initSettings() {
   if (D.fontColorSelect) {
     D.fontColorSelect.addEventListener('change', ()=>{
       S.settings.fontColor = D.fontColorSelect.value;
-      applySettings(false); saveSettings();
+      applySettings(true); saveSettings();
     });
   }
   if (D.fontFamilySelect) {
     D.fontFamilySelect.addEventListener('change', ()=>{
       S.settings.fontFamily = D.fontFamilySelect.value;
       applySettings(false); saveSettings();
+    });
+  }
+  if (D.noLyricsSelect) {
+    D.noLyricsSelect.addEventListener('change', ()=>{
+      S.settings.noLyricsStyle = D.noLyricsSelect.value;
+      applySettings(false); saveSettings();
+    });
+  }
+  if (D.gradientSelect) {
+    D.gradientSelect.addEventListener('change', ()=>{
+      S.settings.colorGradient = D.gradientSelect.value;
+      applySettings(true); saveSettings();
     });
   }
 
