@@ -163,147 +163,170 @@
 
   <!-- Settings panel -->
   <div id="settings-panel" class="hidden">
-    <h3>Settings</h3>
-    <label>Word Size
-      <input type="range" id="font-size-slider" min="55" max="150" step="5" value="90"/>
-    </label>
-    <label>Font Style
-      <select id="font-family-select">
-        <option value="auto">Auto (Match Genre)</option>
-        <option value="'Montserrat', sans-serif">Montserrat (IG Story)</option>
-        <option value="'Outfit', sans-serif">Outfit (Clean Modern)</option>
-        <option value="'Bebas Neue', sans-serif">Bebas Neue (Bold Street)</option>
-        <option value="'Orbitron', sans-serif">Orbitron (Cyber / EDM)</option>
-        <option value="'Syne', sans-serif">Syne (Artistic Wide)</option>
-        <option value="'Playfair Display', Georgia, serif">Playfair Display (Editorial)</option>
-        <option value="'Cormorant Garamond', Georgia, serif">Cormorant Garamond (Poetic)</option>
-        <option value="'Plus Jakarta Sans', sans-serif">Plus Jakarta Sans (Lo-Fi)</option>
-        <option value="'Space Grotesk', sans-serif">Space Grotesk (Tech)</option>
-      </select>
-    </label>
-    <label>Font Color
-      <select id="font-color-select">
-        <option value="auto">Auto (White + Glow)</option>
-        <option value="#ffffff">Pure White</option>
-        <option value="#fef3c7">Warm Cream</option>
-        <option value="#fbcfe8">Blush Pink</option>
-        <option value="#bae6fd">Ice Cyan</option>
-        <option value="#ddd6fe">Soft Lavender</option>
-        <option value="#fde68a">Sunset Gold</option>
-        <option value="#a7f3d0">Neon Mint</option>
-      </select>
-    </label>
-    <label>Lyric Animation
-      <select id="lyric-style-select">
-        <option value="auto">Auto (Genre + Song Seed)</option>
-        <option value="ig_story">IG Story Pop (One by One)</option>
-        <option value="karaoke_sweep">Karaoke Sweep (Clean)</option>
-        <option value="horizon_glide">Horizon Glide (Calm)</option>
-        <option value="typewriter_stack">Poetic Stack (Calm)</option>
-        <option value="wave_ribbon">Wave Ribbon</option>
-        <option value="constellation">Constellation Stars</option>
-        <option value="bloom_float">Lantern Bloom</option>
-        <option value="rain_drop">Raindrop Drift</option>
-        <option value="spotlight_stage">Stage Spotlight</option>
-        <option value="orbital_vortex">Orbital Vortex</option>
-        <option value="3d_depth_stage">3D Depth Stage</option>
-        <option value="kinetic_slam">Kinetic Slam (Rap)</option>
-        <option value="typewriter_glitch">Glitch Pulse</option>
-      </select>
-    </label>
-    <label>Genre / Vibe
-      <select id="theme-select">
-        <option value="auto">Auto (Detect from Song)</option>
-        <option value="ig_story">IG Story / Minimal</option>
-        <option value="rap">Rap / Hip-Hop</option>
-        <option value="energetic">EDM / Dance</option>
-        <option value="rock">Rock / Psychedelic</option>
-        <option value="chill">Chill / Lo-Fi</option>
-        <option value="jazz">Jazz / Acoustic</option>
-        <option value="sad">Sad / Ballad</option>
-        <option value="romantic">Romantic / Soul</option>
-        <option value="happy">Upbeat / Pop</option>
-        <option value="dreamy">Dreamy / Cosmic</option>
-      </select>
-    </label>
-    <label>English Spelled Lyrics (Non-English)
-      <input type="checkbox" id="romanize-toggle" checked/>
-    </label>
-    <label>Background FX
-      <input type="checkbox" id="bg-toggle" checked/>
-    </label>
-    <label>3D Visualiser (All Songs)
-      <select id="scene-3d-select">
-        <option value="auto">Auto (Changes per Song)</option>
-        <option value="wireframe_terrain">3D Neon Terrain</option>
-        <option value="star_tunnel">3D Hyperspace Tunnel</option>
-        <option value="kinetic_polyhedron">3D Geodesic Crystal</option>
-        <option value="aurora_ribbons_3d">3D Ribbons &amp; Monoliths</option>
-        <option value="off">Off (2D Classic)</option>
-      </select>
-    </label>
-    <label>Beat Reactor
-      <select id="reactor-select">
-        <option value="auto">Auto (Changes per Song)</option>
-        <option value="top_bottom">Top &amp; Bottom Spectrum</option>
-        <option value="sides">Left &amp; Right Stereo</option>
-        <option value="frame">Perimeter Aura Frame</option>
-        <option value="radial_halo">Center Halo Ring</option>
-        <option value="bottom_wave">Horizon Waveform</option>
-        <option value="corner_lasers">4-Corner Beat Lasers</option>
-        <option value="off">Off</option>
-      </select>
-    </label>
-    <label>No-Lyrics Visual
-      <select id="no-lyrics-select">
-        <option value="auto">Auto (Changes per Song)</option>
-        <option value="starlight_trails">Starlight Trails (Night Sky)</option>
-        <option value="fluid_aurora">Fluid Aurora (Liquid Core)</option>
-        <option value="orbital_cosmos">Orbital Rings &amp; Satellites</option>
-        <option value="prism_swarm">Flying Elements (Prism Swarm)</option>
-        <option value="cyber_horizon">Synthwave Horizon Grid</option>
-        <option value="nebula_ripples">Bioluminescent Ripples</option>
-      </select>
-    </label>
-    <label>Color Gradient
-      <select id="gradient-select">
-        <option value="auto">Auto (Match Song / Color)</option>
-        <option value="aurora">Aurora Borealis</option>
-        <option value="sunset">Sunset Ember</option>
-        <option value="cosmic">Cosmic Violet</option>
-        <option value="moonlight">Starlit Night</option>
-        <option value="ocean">Bioluminescent Ocean</option>
-        <option value="cyber">Cyber Neon</option>
-        <option value="solar">Solar Gold</option>
-        <option value="emerald">Emerald Mist</option>
-      </select>
-    </label>
-    <label>Now Playing Display
-      <select id="np-style-select">
-        <option value="floating_vinyl">Floating Vinyl (Infused)</option>
-        <option value="corner_glass">Editorial Story Card</option>
-        <option value="bottom_pill">Bottom Center Pill</option>
-        <option value="ambient_watermark">Minimalist Poster</option>
-        <option value="hidden">Hidden (Lyrics Only)</option>
-      </select>
-    </label>
-    <label>Performance / PC Mode
-      <select id="perf-select">
-        <option value="auto">Auto (Adapts to PC)</option>
-        <option value="high">High Quality</option>
-        <option value="low">Low-End PC / Smooth</option>
-      </select>
-    </label>
-    <label>Always Show Player Controls
-      <input type="checkbox" id="keep-controls-toggle"/>
-    </label>
-    <label>Bottom Sing-Along Line
-      <input type="checkbox" id="singbar-toggle"/>
-    </label>
-    <label>Show ambient words
-      <input type="checkbox" id="show-all-toggle" checked/>
-    </label>
-    <button id="btn-close-settings">✕ Close</button>
+    <div class="settings-header">
+      <div class="settings-title-wrap">
+        <h3>Settings</h3>
+        <span class="settings-subtitle">AuraSync Studio</span>
+      </div>
+      <button id="btn-close-settings" title="Close Settings" type="button">✕</button>
+    </div>
+
+    <div class="settings-tabs" role="tablist">
+      <button class="settings-tab active" data-tab="all" type="button">All</button>
+      <button class="settings-tab" data-tab="visuals" type="button">Visuals</button>
+      <button class="settings-tab" data-tab="lyrics" type="button">Lyrics</button>
+      <button class="settings-tab" data-tab="layout" type="button">Layout</button>
+    </div>
+
+    <div class="settings-body">
+      <div class="settings-grid">
+        <label class="setting-card full-span" data-cat="lyrics">
+          <span class="setting-head">Word Size <strong id="word-size-val">90%</strong></span>
+          <input type="range" id="font-size-slider" min="55" max="150" step="5" value="90"/>
+        </label>
+        <label class="setting-card" data-cat="lyrics"><span>Font Style</span>
+          <select id="font-family-select">
+            <option value="auto">Auto (Match Genre)</option>
+            <option value="'Montserrat', sans-serif">Montserrat (IG Story)</option>
+            <option value="'Outfit', sans-serif">Outfit (Clean Modern)</option>
+            <option value="'Bebas Neue', sans-serif">Bebas Neue (Bold Street)</option>
+            <option value="'Orbitron', sans-serif">Orbitron (Cyber / EDM)</option>
+            <option value="'Syne', sans-serif">Syne (Artistic Wide)</option>
+            <option value="'Playfair Display', Georgia, serif">Playfair Display (Editorial)</option>
+            <option value="'Cormorant Garamond', Georgia, serif">Cormorant Garamond (Poetic)</option>
+            <option value="'Plus Jakarta Sans', sans-serif">Plus Jakarta Sans (Lo-Fi)</option>
+            <option value="'Space Grotesk', sans-serif">Space Grotesk (Tech)</option>
+          </select>
+        </label>
+        <label class="setting-card" data-cat="lyrics"><span>Font Color</span>
+          <select id="font-color-select">
+            <option value="auto">Auto (White + Glow)</option>
+            <option value="#ffffff">Pure White</option>
+            <option value="#fef3c7">Warm Cream</option>
+            <option value="#fbcfe8">Blush Pink</option>
+            <option value="#bae6fd">Ice Cyan</option>
+            <option value="#ddd6fe">Soft Lavender</option>
+            <option value="#fde68a">Sunset Gold</option>
+            <option value="#a7f3d0">Neon Mint</option>
+          </select>
+        </label>
+        <label class="setting-card" data-cat="lyrics"><span>Lyric Animation</span>
+          <select id="lyric-style-select">
+            <option value="auto">Auto (Genre + Song Seed)</option>
+            <option value="ig_story">IG Story Pop (One by One)</option>
+            <option value="karaoke_sweep">Karaoke Sweep (Clean)</option>
+            <option value="horizon_glide">Horizon Glide (Calm)</option>
+            <option value="typewriter_stack">Poetic Stack (Calm)</option>
+            <option value="wave_ribbon">Wave Ribbon</option>
+            <option value="constellation">Constellation Stars</option>
+            <option value="bloom_float">Lantern Bloom</option>
+            <option value="rain_drop">Raindrop Drift</option>
+            <option value="spotlight_stage">Stage Spotlight</option>
+            <option value="orbital_vortex">Orbital Vortex</option>
+            <option value="3d_depth_stage">3D Depth Stage</option>
+            <option value="kinetic_slam">Kinetic Slam (Rap)</option>
+            <option value="typewriter_glitch">Glitch Pulse</option>
+          </select>
+        </label>
+        <label class="setting-card" data-cat="visuals"><span>Genre / Vibe</span>
+          <select id="theme-select">
+            <option value="auto">Auto (Detect from Song)</option>
+            <option value="ig_story">IG Story / Minimal</option>
+            <option value="rap">Rap / Hip-Hop</option>
+            <option value="energetic">EDM / Dance</option>
+            <option value="rock">Rock / Psychedelic</option>
+            <option value="chill">Chill / Lo-Fi</option>
+            <option value="jazz">Jazz / Acoustic</option>
+            <option value="sad">Sad / Ballad</option>
+            <option value="romantic">Romantic / Soul</option>
+            <option value="happy">Upbeat / Pop</option>
+            <option value="dreamy">Dreamy / Cosmic</option>
+          </select>
+        </label>
+        <label class="setting-card" data-cat="visuals"><span>Color Gradient</span>
+          <select id="gradient-select">
+            <option value="auto">Auto (Match Song / Color)</option>
+            <option value="aurora">Aurora Borealis</option>
+            <option value="sunset">Sunset Ember</option>
+            <option value="cosmic">Cosmic Violet</option>
+            <option value="moonlight">Starlit Night</option>
+            <option value="ocean">Bioluminescent Ocean</option>
+            <option value="cyber">Cyber Neon</option>
+            <option value="solar">Solar Gold</option>
+            <option value="emerald">Emerald Mist</option>
+          </select>
+        </label>
+        <label class="setting-card" data-cat="visuals"><span>3D Visualiser (All Songs)</span>
+          <select id="scene-3d-select">
+            <option value="auto">Auto (Changes per Song)</option>
+            <option value="wireframe_terrain">3D Neon Terrain</option>
+            <option value="star_tunnel">3D Hyperspace Tunnel</option>
+            <option value="kinetic_polyhedron">3D Geodesic Crystal</option>
+            <option value="aurora_ribbons_3d">3D Ribbons &amp; Monoliths</option>
+            <option value="off">Off (2D Classic)</option>
+          </select>
+        </label>
+        <label class="setting-card" data-cat="visuals"><span>Beat Reactor</span>
+          <select id="reactor-select">
+            <option value="auto">Auto (Changes per Song)</option>
+            <option value="top_bottom">Top &amp; Bottom Spectrum</option>
+            <option value="sides">Left &amp; Right Stereo</option>
+            <option value="frame">Perimeter Aura Frame</option>
+            <option value="radial_halo">Center Halo Ring</option>
+            <option value="bottom_wave">Horizon Waveform</option>
+            <option value="corner_lasers">4-Corner Beat Lasers</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
+        <label class="setting-card" data-cat="visuals"><span>No-Lyrics Visual</span>
+          <select id="no-lyrics-select">
+            <option value="auto">Auto (Changes per Song)</option>
+            <option value="starlight_trails">Starlight Trails (Night Sky)</option>
+            <option value="fluid_aurora">Fluid Aurora (Liquid Core)</option>
+            <option value="orbital_cosmos">Orbital Rings &amp; Satellites</option>
+            <option value="prism_swarm">Flying Elements (Prism Swarm)</option>
+            <option value="cyber_horizon">Synthwave Horizon Grid</option>
+            <option value="nebula_ripples">Bioluminescent Ripples</option>
+          </select>
+        </label>
+        <label class="setting-card" data-cat="layout"><span>Now Playing Display</span>
+          <select id="np-style-select">
+            <option value="floating_vinyl">Floating Vinyl (Infused)</option>
+            <option value="corner_glass">Editorial Story Card</option>
+            <option value="bottom_pill">Bottom Center Pill</option>
+            <option value="ambient_watermark">Minimalist Poster</option>
+            <option value="hidden">Hidden (Lyrics Only)</option>
+          </select>
+        </label>
+        <label class="setting-card" data-cat="layout"><span>Performance / PC Mode</span>
+          <select id="perf-select">
+            <option value="auto">Auto (Adapts to PC)</option>
+            <option value="high">High Quality</option>
+            <option value="low">Low-End PC / Smooth</option>
+          </select>
+        </label>
+        <label class="setting-card toggle-row" data-cat="lyrics">
+          <span>English Spelled Lyrics</span>
+          <input type="checkbox" id="romanize-toggle" checked/>
+        </label>
+        <label class="setting-card toggle-row" data-cat="visuals">
+          <span>Background FX</span>
+          <input type="checkbox" id="bg-toggle" checked/>
+        </label>
+        <label class="setting-card toggle-row" data-cat="layout">
+          <span>Always Show Controls</span>
+          <input type="checkbox" id="keep-controls-toggle"/>
+        </label>
+        <label class="setting-card toggle-row" data-cat="lyrics">
+          <span>Bottom Sing-Along Line</span>
+          <input type="checkbox" id="singbar-toggle"/>
+        </label>
+        <label class="setting-card toggle-row" data-cat="lyrics">
+          <span>Show Ambient Words</span>
+          <input type="checkbox" id="show-all-toggle" checked/>
+        </label>
+      </div>
+    </div>
   </div>
 </div>
 

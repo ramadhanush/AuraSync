@@ -185,6 +185,8 @@ function loadSettings() {
   if (['glow', 'pop', 'wave', 'slide'].includes(S.settings.lyricStyle)) S.settings.lyricStyle = 'auto';
   if (['dark', 'neon', 'fire', 'ocean', 'pastel'].includes(S.settings.theme)) S.settings.theme = 'auto';
   D.wordSzSlider.value  = S.settings.wordSize;
+  const wordSzVal = document.getElementById('word-size-val');
+  if (wordSzVal) wordSzVal.textContent = S.settings.wordSize + '%';
   D.styleSelect.value   = S.settings.lyricStyle;
   D.themeSelect.value   = S.settings.theme;
   D.bgToggle.checked    = S.settings.bgEnabled;
@@ -574,8 +576,20 @@ function initSettings() {
   D.btnSettings.addEventListener('click', ()=>D.settingsPanel.classList.toggle('hidden'));
   D.btnCloseSet.addEventListener('click', ()=>D.settingsPanel.classList.add('hidden'));
 
+  document.querySelectorAll('.settings-tab').forEach(tabBtn => {
+    tabBtn.addEventListener('click', () => {
+      const cat = tabBtn.dataset.tab || 'all';
+      document.querySelectorAll('.settings-tab').forEach(b => b.classList.toggle('active', b === tabBtn));
+      document.querySelectorAll('#settings-panel .setting-card').forEach(card => {
+        card.classList.toggle('is-hidden', cat !== 'all' && card.dataset.cat !== cat);
+      });
+    });
+  });
+
   D.wordSzSlider.addEventListener('input', ()=>{
     S.settings.wordSize = Number(D.wordSzSlider.value);
+    const wordSzVal = document.getElementById('word-size-val');
+    if (wordSzVal) wordSzVal.textContent = S.settings.wordSize + '%';
     applySettings(false); saveSettings();
   });
   D.styleSelect.addEventListener('change', ()=>{
