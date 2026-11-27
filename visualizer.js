@@ -2280,7 +2280,7 @@ class WordUniverse {
   }
 
   _getEffSize() {
-    const screenScale = Math.max(0.50, Math.min(1.35, Math.min(this.W * 0.72, this.H) / 860));
+    const screenScale = Math.max(0.55, Math.min(2.15, Math.min(this.W * 0.78, this.H) / 760));
     return this.baseSize * screenScale;
   }
 
@@ -2437,16 +2437,21 @@ class WordUniverse {
             const bPinned = b.idx === ai;
             const signX = dx >= 0 ? 1 : -1;
             const signY = dy >= 0 ? 1 : -1;
-            if (ox < oy) {
+            if (aPinned || bPinned) {
+              // Push unpinned word radially outward from center so it never bumps behind the active word
+              const other = aPinned ? b : a;
+              const rx = other.x - W * 0.5;
+              const ry = other.y - H * 0.5;
+              const rLen = Math.max(1, Math.hypot(rx, ry));
+              const push = Math.min(14, Math.min(ox, oy) * 0.22);
+              other.x += (rx / rLen) * push;
+              other.y += (ry / rLen) * push;
+            } else if (ox < oy) {
               const nudge = Math.min(10, ox * 0.14);
-              if (aPinned) b.x += signX * nudge;
-              else if (bPinned) a.x -= signX * nudge;
-              else { a.x -= signX * nudge * 0.5; b.x += signX * nudge * 0.5; }
+              a.x -= signX * nudge * 0.5; b.x += signX * nudge * 0.5;
             } else {
               const nudge = Math.min(10, oy * 0.14);
-              if (aPinned) b.y += signY * nudge;
-              else if (bPinned) a.y -= signY * nudge;
-              else { a.y -= signY * nudge * 0.5; b.y += signY * nudge * 0.5; }
+              a.y -= signY * nudge * 0.5; b.y += signY * nudge * 0.5;
             }
           }
         }
@@ -2532,6 +2537,16 @@ class WordObj {
     let tx = W / 2, ty = H / 2, tSz = 0, tAlpha = 0, tBlur = 0, tGlow = 0, tRot = 0;
     let sk = motion.sk || 0.14;
 
+    // Balanced 4-quarter screen coordinates for smooth non-overlapping entry & exit
+    const q = (this.idx + seed) & 3; // 0: TL, 1: TR, 2: BL, 3: BR
+    const qSignX = (q & 1) ? 1 : -1;
+    const qSignY = (q & 2) ? 1 : -1;
+    const qSpreadX = 0.22 + ((this.idx * 7) % 5) * 0.045;
+    const qSpreadY = 0.18 + ((this.idx * 11) % 5) * 0.045;
+    const absDist = Math.abs(dist);
+    const quadX = W * 0.5 + qSignX * W * (qSpreadX + Math.min(3, absDist) * 0.032);
+    const quadY = H * 0.5 + qSignY * H * (qSpreadY + Math.min(3, absDist) * 0.026);
+
     /* ── 1. KINETIC SLAM (Rap / Hip-Hop) ───────────────────── */
     if (choreo === 'kinetic_slam') {
       const side = (this.idx % 2 === 0) ? -1 : 1;
@@ -2599,24 +2614,22 @@ class WordObj {
 
     /* ── 4. RAINDROP DRIFT (Sad / Ballad / Folk) ──────────── */
     else if (choreo === 'rain_drop') {
-      const colX = W * 0.2 + ((this.idx * 173 + seed) % 100) / 100 * W * 0.6;
-      const dropX = W * 0.5 + (colX - W * 0.5) * 0.35;
       if (dist === 0) {
-        tx = dropX;
+        tx = W * 0.5 + (this.r1 - 0.5) * W * 0.12;
         ty = H * 0.48;
-        tSz = baseSize * 0.88 * beatScale;
-        tAlpha = 1; tBlur = 0; tGlow = 0.9; tRot = 0; sk = 0.08;
+        tSz = baseSize * 0.92 * beatScale;
+        tAlpha = 1; tBlur = 0; tGlow = 0.95; tRot = 0; sk = 0.09;
       } else if (dist > 0 && dist <= 4) {
-        tx = dropX;
-        ty = H * 0.16 + (4 - dist) * H * 0.06;
-        tSz = baseSize * (0.34 - dist * 0.05);
-        tAlpha = 0.55 - dist * 0.1; tBlur = dist * 0.5; tRot = 0; sk = 0.06;
+        tx = quadX;
+        ty = H * (0.18 + ((this.idx * 3) % 4) * 0.06);
+        tSz = baseSize * (0.36 - dist * 0.05);
+        tAlpha = 0.58 - dist * 0.10; tBlur = dist * 0.45; tRot = 0; sk = 0.07;
       } else if (dist < 0 && dist >= -5) {
-        tx = dropX;
-        ty = H * 0.48 + Math.abs(dist) * H * 0.09;
-        tSz = baseSize * Math.max(0.16, 0.44 + dist * 0.06);
+        tx = quadX;
+        ty = quadY + absDist * H * 0.03;
+        tSz = baseSize * Math.max(0.16, 0.40 + dist * 0.05);
         tAlpha = Math.max(0, 0.48 + dist * 0.09);
-        tBlur = Math.abs(dist) * 0.9; tRot = 0; sk = 0.06;
+        tBlur = absDist * 0.85; tRot = qSignX * 4; sk = 0.07;
       }
     }
 
@@ -2643,17 +2656,16 @@ class WordObj {
 
     /* ── 6. STAGE SPOTLIGHT (Rock / Soul / Classic) ───────── */
     else if (choreo === 'spotlight_stage') {
-      const stageX = W * 0.22 + ((this.idx % 5) / 4) * W * 0.56;
-      const stageY = H * 0.38 + ((this.idx % 3) - 1) * H * 0.12;
       if (dist === 0) {
-        tx = stageX; ty = stageY;
+        tx = W * 0.5 + ((this.idx % 3) - 1) * W * 0.08;
+        ty = H * 0.48;
         tSz = baseSize * 0.96 * beatScale;
         tAlpha = 1; tBlur = 0; tGlow = 1; tRot = this.baseTilt * 4; sk = 0.14;
-      } else if (Math.abs(dist) <= 4) {
-        tx = stageX; ty = stageY + (dist < 0 ? 45 : -30);
-        tSz = baseSize * (dist === 1 ? 0.42 : 0.22);
-        tAlpha = Math.max(0.1, 0.5 - Math.abs(dist) * 0.1);
-        tBlur = Math.abs(dist) * 0.8; tRot = this.baseTilt * 5; sk = 0.08;
+      } else if (Math.abs(dist) <= 5) {
+        tx = quadX; ty = quadY;
+        tSz = baseSize * (absDist === 1 ? 0.42 : 0.24);
+        tAlpha = Math.max(0.1, 0.54 - absDist * 0.09);
+        tBlur = absDist * 0.7; tRot = qSignX * 6; sk = 0.08;
       }
     }
 
@@ -2661,22 +2673,20 @@ class WordObj {
     else if (choreo === 'bloom_float') {
       const swayX = Math.sin(tf * 0.7 + this._ph) * 24;
       const swayY = Math.cos(tf * 0.5 + this._ph) * 16;
-      const lanternX = W * 0.5 + (this.ambX - W * 0.5) * 0.38 + swayX;
       if (dist === 0) {
         tx = W / 2 + swayX * 0.3; ty = H / 2 + swayY * 0.3;
         tSz = baseSize * 0.96 * beatScale;
         tAlpha = 1; tBlur = 0; tGlow = 1; tRot = swayX * 0.1; sk = 0.1;
       } else if (dist > 0 && dist <= 5) {
-        tx = this.ambX + swayX; ty = this.ambY + swayY + dist * 20;
+        tx = quadX + swayX; ty = quadY + swayY;
         tSz = baseSize * (0.42 - dist * 0.06);
         tAlpha = showAll ? (0.65 - dist * 0.1) : (dist <= 2 ? 0.5 : 0);
         tBlur = dist * 0.4; tRot = this.baseTilt * 8; sk = 0.07;
       } else if (dist < 0 && dist >= -5) {
-        // Float smoothly upward from center like sky lanterns (no horizontal teleport)
-        tx = lanternX; ty = H * 0.5 + dist * H * 0.085;
-        tSz = baseSize * Math.max(0.16, 0.44 + dist * 0.05);
+        tx = quadX + swayX * 1.2; ty = quadY - absDist * H * 0.035;
+        tSz = baseSize * Math.max(0.16, 0.42 + dist * 0.05);
         tAlpha = Math.max(0, 0.50 + dist * 0.09);
-        tBlur = Math.abs(dist) * 0.5; tRot = swayX * 0.15; sk = 0.07;
+        tBlur = absDist * 0.5; tRot = swayX * 0.15; sk = 0.07;
       }
     }
 
@@ -2688,12 +2698,12 @@ class WordObj {
         tx = W / 2 + jitterX; ty = H / 2 + jitterY;
         tSz = baseSize * 1.02 * beatScale;
         tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.32;
-      } else if (Math.abs(dist) <= 4) {
-        tx = W / 2 + (dist > 0 ? (dist % 2 === 0 ? -1 : 1) * (W * 0.22) : 0);
-        ty = H / 2 + dist * H * 0.11;
-        tSz = baseSize * Math.max(0.18, 0.38 - Math.abs(dist) * 0.04);
-        tAlpha = Math.max(0, 0.55 - Math.abs(dist) * 0.12);
-        tBlur = 0; tRot = 0; sk = 0.14;
+      } else if (Math.abs(dist) <= 5) {
+        tx = quadX;
+        ty = quadY;
+        tSz = baseSize * Math.max(0.18, 0.38 - absDist * 0.04);
+        tAlpha = Math.max(0, 0.55 - absDist * 0.10);
+        tBlur = absDist * 0.6; tRot = qSignX * 5; sk = 0.14;
       }
     }
 
@@ -3397,38 +3407,55 @@ const ThreeEngine = (() => {
 
   function _makeFishingBoat(glowTex) {
     const boat = new THREE.Group();
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x161210, roughness: 0.85, metalness: 0.1 });
-    // Tapered wooden hull (Lathe-style curved profile via scaled Extrude/Cylinder)
-    const hullGeo = new THREE.CylinderGeometry(0.42, 0.24, 2.3, 12, 1, false);
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x241913, roughness: 0.78, metalness: 0.12 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x3b2a20, roughness: 0.65, metalness: 0.15 });
+    // Sculpted curved boat hull using LatheGeometry (smooth tapered bow & stern)
+    const pts = [
+      new THREE.Vector2(0.01, -1.35),
+      new THREE.Vector2(0.22, -1.05),
+      new THREE.Vector2(0.42, -0.35),
+      new THREE.Vector2(0.44,  0.35),
+      new THREE.Vector2(0.26,  1.05),
+      new THREE.Vector2(0.01,  1.42)
+    ];
+    const hullGeo = new THREE.LatheGeometry(pts, 18, 0, Math.PI);
     hullGeo.rotateZ(Math.PI / 2);
-    hullGeo.scale(1.0, 0.55, 0.65);
+    hullGeo.rotateX(Math.PI);
+    hullGeo.scale(1.0, 0.72, 0.78);
     const hull = new THREE.Mesh(hullGeo, woodMat);
+    hull.position.y = 0.18;
     boat.add(hull);
 
-    // Small wheelhouse / cabin silhouette
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.44, 0.42), woodMat);
-    cabin.position.set(-0.22, 0.30, 0);
+    // Cabin + warm glowing amber cabin window
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.42, 0.46), trimMat);
+    cabin.position.set(-0.24, 0.34, 0);
     boat.add(cabin);
+    const win = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.24, 0.14),
+      new THREE.MeshBasicMaterial({ color: 0xfde68a, side: THREE.DoubleSide, fog: false })
+    );
+    win.position.set(-0.24, 0.36, 0.235);
+    boat.add(win);
 
-    // Bow lantern pole + hanging warm amber lantern
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.72, 6), woodMat);
-    pole.position.set(0.88, 0.44, 0);
-    pole.rotation.z = -0.22;
+    // Curved bow lantern pole + warm hanging lantern
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.85, 8), woodMat);
+    pole.position.set(1.02, 0.50, 0);
+    pole.rotation.z = -0.24;
     boat.add(pole);
 
     const lanternBulb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.065, 12, 12),
+      new THREE.SphereGeometry(0.07, 12, 12),
       new THREE.MeshBasicMaterial({ color: 0xfef08a, fog: false })
     );
-    lanternBulb.position.set(0.98, 0.74, 0);
+    lanternBulb.position.set(1.14, 0.86, 0);
     boat.add(lanternBulb);
 
     const lanternHalo = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: glowTex, color: 0xf59e0b, transparent: true, opacity: 0.92,
+      map: glowTex, color: 0xf59e0b, transparent: true, opacity: 0.94,
       blending: THREE.AdditiveBlending, depthWrite: false, fog: false
     }));
     lanternHalo.position.copy(lanternBulb.position);
-    lanternHalo.scale.set(2.2, 2.2, 1);
+    lanternHalo.scale.set(2.4, 2.4, 1);
     boat.add(lanternHalo);
     return { boat, lanternHalo };
   }
@@ -3686,6 +3713,20 @@ const ThreeEngine = (() => {
 
       scene = new THREE.Scene();
       scene.fog = new THREE.FogExp2(0x030612, 0.032);
+
+      // Procedural PMREM Sky Environment Map so all PBR wet/metallic/glass surfaces reflect sky & moon
+      try {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const envScene = new THREE.Scene();
+        envScene.background = new THREE.Color(0x091326);
+        const eLight1 = new THREE.Mesh(new THREE.SphereGeometry(4, 16, 16), new THREE.MeshBasicMaterial({ color: 0xbae6fd }));
+        eLight1.position.set(0, 8, -12);
+        const eLight2 = new THREE.Mesh(new THREE.SphereGeometry(3, 16, 16), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+        eLight2.position.set(-10, 3, 6);
+        envScene.add(eLight1, eLight2);
+        scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+        pmrem.dispose();
+      } catch (_) {}
 
       camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 120);
       camera.position.set(0, 0.6, 8.5);
