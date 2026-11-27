@@ -90,10 +90,11 @@ input[type="text"]:focus { border-color: var(--accent); }
 #viz-screen { flex-direction:column; position:fixed; inset:0; width:100vw; height:100vh; overflow:hidden; }
 
 /* Canvas layers */
-#bg-canvas, #fx-canvas, #corona-canvas {
+#bg-canvas, #three-canvas, #fx-canvas, #corona-canvas {
   position:absolute; inset:0; width:100%; height:100%; pointer-events:none;
 }
 #bg-canvas     { z-index:0; }
+#three-canvas  { z-index:1; }
 #fx-canvas     { z-index:2; }
 #corona-canvas { z-index:4; mix-blend-mode: screen; }
 

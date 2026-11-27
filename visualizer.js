@@ -1136,6 +1136,17 @@ const FxEngine = (() => {
   }
 
   function _draw3DScene(t) {
+    if (typeof ThreeEngine !== 'undefined' && ThreeEngine.isReady()) {
+      const mode = (_scene3D === 'off')
+        ? 'off'
+        : ((_scene3D && _scene3D !== 'auto') ? _scene3D : SCENE_3D_MODES[_scene3DSeed % SCENE_3D_MODES.length]);
+      ThreeEngine.render({
+        t, mode, cols: _getActiveColors(),
+        sub: _sSub, kick: _sKick, snare: _sSnare, hat: _sHat,
+        noLyrics: _noLyricsActive
+      });
+      return;
+    }
     if (_scene3D === 'off') return;
     _ensure3DPools();
     const mode = (_scene3D && _scene3D !== 'auto')
@@ -2857,6 +2868,397 @@ function extractVibeFromImage(imageUrl) {
 }
 
 /* ─────────────────────────────────────────────────────
+   THREE.JS WEBGL 3D ENGINE — Realistic Rain, Lit Crystal,
+   Shaded Terrain, Hyperspace Tunnel & Glass Monoliths
+───────────────────────────────────────────────────── */
+const ThreeEngine = (() => {
+  let renderer, scene, camera, canvas;
+  let _ready = false, _curMode = 'off';
+  let _light1, _light2, _flashLight, _ambLight;
+  let _groups = {};
+
+  // Rain pools
+  let _rainGeo, _rainPos, _rainVel, _rainWaterGeo, _rainWaterMesh;
+  const _rainRipples = [];
+  // Crystal pools
+  let _crystalOuter, _crystalWire, _crystalInner, _crystalRing;
+  // Terrain pools
+  let _terrainGeo, _terrainSolid, _terrainWire;
+  // Tunnel pools
+  const _tunnelRings = [];
+  let _tunnelStars;
+  // Monolith pools
+  const _monoliths = [];
+  let _ribbon1, _ribbon2;
+
+  function _hexToInt(hex) {
+    if (!hex || typeof hex !== 'string') return 0x38bdf8;
+    const clean = hex.replace('#', '').slice(0, 6);
+    const n = parseInt(clean, 16);
+    return Number.isNaN(n) ? 0x38bdf8 : n;
+  }
+
+  function _buildRainGroup() {
+    const g = new THREE.Group();
+    // Reflective wet water / street plane
+    _rainWaterGeo = new THREE.PlaneGeometry(76, 76, 44, 44);
+    _rainWaterGeo.rotateX(-Math.PI / 2);
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x050912,
+      metalness: 0.90,
+      roughness: 0.14,
+      flatShading: false
+    });
+    _rainWaterMesh = new THREE.Mesh(_rainWaterGeo, waterMat);
+    _rainWaterMesh.position.y = -3.2;
+    g.add(_rainWaterMesh);
+
+    // 1400 3D motion-blurred rain streaks
+    const count = 1400;
+    _rainPos = new Float32Array(count * 6);
+    _rainVel = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const x = (Math.random() - 0.5) * 34;
+      const y = -3.2 + Math.random() * 20;
+      const z = -22 + Math.random() * 28;
+      const len = 0.65 + Math.random() * 0.75;
+      _rainVel[i] = 0.34 + Math.random() * 0.28;
+      const idx = i * 6;
+      _rainPos[idx] = x;     _rainPos[idx + 1] = y;       _rainPos[idx + 2] = z;
+      _rainPos[idx + 3] = x - 0.08; _rainPos[idx + 4] = y + len; _rainPos[idx + 5] = z;
+    }
+    _rainGeo = new THREE.BufferGeometry();
+    _rainGeo.setAttribute('position', new THREE.BufferAttribute(_rainPos, 3));
+    const rainMat = new THREE.LineBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.42 });
+    g.add(new THREE.LineSegments(_rainGeo, rainMat));
+
+    // Pool of 3D expanding water ripple rings
+    for (let i = 0; i < 28; i++) {
+      const rGeo = new THREE.RingGeometry(0.14, 0.19, 32);
+      rGeo.rotateX(-Math.PI / 2);
+      const rMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(rGeo, rMat);
+      mesh.position.y = -3.17;
+      mesh.visible = false;
+      g.add(mesh);
+      _rainRipples.push({ mesh, mat: rMat, active: false, scale: 1, alpha: 0, speed: 0.08 });
+    }
+    return g;
+  }
+
+  function _buildCrystalGroup() {
+    const g = new THREE.Group();
+    const geo = new THREE.IcosahedronGeometry(2.35, 1);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8, metalness: 0.72, roughness: 0.16,
+      flatShading: true, transparent: true, opacity: 0.52
+    });
+    _crystalOuter = new THREE.Mesh(geo, mat);
+    g.add(_crystalOuter);
+
+    const edges = new THREE.EdgesGeometry(geo);
+    _crystalWire = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72 }));
+    g.add(_crystalWire);
+
+    const innerGeo = new THREE.IcosahedronGeometry(1.05, 2);
+    _crystalInner = new THREE.Mesh(innerGeo, new THREE.MeshStandardMaterial({
+      color: 0xa855f7, emissive: 0xa855f7, emissiveIntensity: 1.1, roughness: 0.2
+    }));
+    g.add(_crystalInner);
+
+    // Orbiting 3D particle ring
+    const pCount = 420;
+    const pPos = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      const a = (i / pCount) * Math.PI * 2;
+      const r = 3.6 + (Math.random() - 0.5) * 0.9;
+      pPos[i * 3] = Math.cos(a) * r;
+      pPos[i * 3 + 1] = (Math.random() - 0.5) * 0.25;
+      pPos[i * 3 + 2] = Math.sin(a) * r;
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    _crystalRing = new THREE.Points(pGeo, new THREE.PointsMaterial({ color: 0x38bdf8, size: 0.075, transparent: true, opacity: 0.85 }));
+    _crystalRing.rotation.x = 0.38;
+    g.add(_crystalRing);
+    return g;
+  }
+
+  function _buildTerrainGroup() {
+    const g = new THREE.Group();
+    _terrainGeo = new THREE.PlaneGeometry(46, 46, 40, 40);
+    _terrainGeo.rotateX(-Math.PI / 2);
+    _terrainSolid = new THREE.Mesh(_terrainGeo, new THREE.MeshStandardMaterial({
+      color: 0x090d1a, metalness: 0.65, roughness: 0.32, flatShading: true
+    }));
+    _terrainSolid.position.set(0, -3.1, -10);
+    g.add(_terrainSolid);
+
+    _terrainWire = new THREE.Mesh(_terrainGeo, new THREE.MeshBasicMaterial({
+      color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.48
+    }));
+    _terrainWire.position.set(0, -3.08, -10);
+    g.add(_terrainWire);
+    return g;
+  }
+
+  function _buildTunnelGroup() {
+    const g = new THREE.Group();
+    for (let i = 0; i < 18; i++) {
+      const geo = new THREE.TorusGeometry(3.4, 0.045, 8, 36);
+      const mat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65 });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.z = -36 + i * 2.2;
+      g.add(mesh);
+      _tunnelRings.push({ mesh, mat });
+    }
+    const sCount = 600;
+    const sPos = new Float32Array(sCount * 3);
+    for (let i = 0; i < sCount; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 1.6 + Math.random() * 6.5;
+      sPos[i * 3] = Math.cos(a) * r;
+      sPos[i * 3 + 1] = Math.sin(a) * r;
+      sPos[i * 3 + 2] = -36 + Math.random() * 40;
+    }
+    const sGeo = new THREE.BufferGeometry();
+    sGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+    _tunnelStars = new THREE.Points(sGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.09, transparent: true, opacity: 0.8 }));
+    g.add(_tunnelStars);
+    return g;
+  }
+
+  function _buildMonolithGroup() {
+    const g = new THREE.Group();
+    for (let i = 0; i < 12; i++) {
+      const geo = new THREE.BoxGeometry(0.75, 3.2, 0.75);
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8, metalness: 0.75, roughness: 0.14, transparent: true, opacity: 0.45
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }));
+      mesh.add(edges);
+      mesh.position.set((i % 2 === 0 ? -1 : 1) * (3.2 + (i % 4) * 1.4), ((i % 3) - 1) * 1.1, -24 + i * 2.1);
+      g.add(mesh);
+      _monoliths.push({ mesh, mat, baseX: mesh.position.x, phase: i * 0.8 });
+    }
+    const segs = 60;
+    const rPos1 = new Float32Array(segs * 3), rPos2 = new Float32Array(segs * 3);
+    const rg1 = new THREE.BufferGeometry(); rg1.setAttribute('position', new THREE.BufferAttribute(rPos1, 3));
+    const rg2 = new THREE.BufferGeometry(); rg2.setAttribute('position', new THREE.BufferAttribute(rPos2, 3));
+    _ribbon1 = new THREE.Line(rg1, new THREE.LineBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.8 }));
+    _ribbon2 = new THREE.Line(rg2, new THREE.LineBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.8 }));
+    g.add(_ribbon1, _ribbon2);
+    return g;
+  }
+
+  function init(c) {
+    canvas = c;
+    if (!canvas || !window.THREE) return false;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight, false);
+      renderer.setClearColor(0x000000, 0);
+
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x030612, 0.032);
+
+      camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 120);
+      camera.position.set(0, 0.6, 8.5);
+
+      _ambLight = new THREE.AmbientLight(0xffffff, 0.45);
+      _light1 = new THREE.PointLight(0x38bdf8, 4.5, 45);
+      _light1.position.set(-6, 4, 4);
+      _light2 = new THREE.PointLight(0xa855f7, 4.0, 45);
+      _light2.position.set(6, 3, -4);
+      _flashLight = new THREE.PointLight(0xe2e8f0, 0, 70);
+      _flashLight.position.set(0, 12, -10);
+      scene.add(_ambLight, _light1, _light2, _flashLight);
+
+      _groups.rain_storm_3d      = _buildRainGroup();
+      _groups.kinetic_polyhedron = _buildCrystalGroup();
+      _groups.wireframe_terrain  = _buildTerrainGroup();
+      _groups.star_tunnel        = _buildTunnelGroup();
+      _groups.aurora_ribbons_3d  = _buildMonolithGroup();
+
+      Object.values(_groups).forEach(gr => { gr.visible = false; scene.add(gr); });
+
+      window.addEventListener('resize', () => {
+        if (!renderer || !camera) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight, false);
+      });
+      _ready = true;
+      return true;
+    } catch (_) {
+      _ready = false;
+      return false;
+    }
+  }
+
+  function render(st) {
+    if (!_ready) return;
+    const { t, mode, cols, sub, kick, snare, hat, noLyrics } = st;
+    if (mode === 'off') {
+      if (_curMode !== 'off') {
+        renderer.clear();
+        _curMode = 'off';
+      }
+      return;
+    }
+    _curMode = mode;
+
+    const c1 = _hexToInt(cols.c1), c2 = _hexToInt(cols.c2), c3 = _hexToInt(cols.c3);
+    _light1.color.setHex(c1);
+    _light2.color.setHex(c2);
+    const lumScale = noLyrics ? 1.0 : 0.62;
+    _light1.intensity = (3.2 + kick * 4.5) * lumScale;
+    _light2.intensity = (2.8 + snare * 4.0) * lumScale;
+    _flashLight.intensity *= 0.82;
+
+    Object.entries(_groups).forEach(([k, gr]) => { gr.visible = (k === mode); });
+
+    if (mode === 'rain_storm_3d') {
+      camera.position.set(Math.sin(t * 0.25) * 0.35, 0.35, 8.2);
+      camera.lookAt(0, -0.6, -6);
+      if (kick > 0.78 && Math.random() < 0.14) _flashLight.intensity = 10.0 * lumScale;
+
+      // Subtle ripple displacement on reflective water plane
+      const wPos = _rainWaterGeo.attributes.position;
+      for (let i = 0; i < wPos.count; i++) {
+        const x = wPos.getX(i), z = wPos.getZ(i);
+        wPos.setY(i, Math.sin(x * 0.45 + t * 2.2) * Math.cos(z * 0.45 - t * 1.8) * (0.045 + sub * 0.07));
+      }
+      wPos.needsUpdate = true;
+      _rainWaterGeo.computeVertexNormals();
+
+      // Update 1400 3D rain streaks
+      const windX = 0.035 + Math.sin(t * 0.4) * 0.015;
+      const speedMult = 1 + kick * 0.45;
+      for (let i = 0; i < _rainVel.length; i++) {
+        const idx = i * 6;
+        const dy = _rainVel[i] * speedMult;
+        _rainPos[idx]     += windX; _rainPos[idx + 1] -= dy;
+        _rainPos[idx + 3] += windX; _rainPos[idx + 4] -= dy;
+        if (_rainPos[idx + 1] <= -3.2) {
+          if (Math.random() < 0.06) {
+            const slot = _rainRipples.find(r => !r.active);
+            if (slot) {
+              slot.active = true; slot.scale = 0.4; slot.alpha = 0.68 * lumScale;
+              slot.speed = 0.07 + snare * 0.05;
+              slot.mesh.position.x = _rainPos[idx];
+              slot.mesh.position.z = _rainPos[idx + 2];
+              slot.mesh.visible = true;
+              slot.mat.color.setHex(Math.random() > 0.5 ? c1 : c3);
+            }
+          }
+          const nx = (Math.random() - 0.5) * 34;
+          const nz = -22 + Math.random() * 28;
+          const len = 0.65 + Math.random() * 0.75;
+          _rainPos[idx] = nx;     _rainPos[idx + 1] = 15 + Math.random() * 3;     _rainPos[idx + 2] = nz;
+          _rainPos[idx + 3] = nx - 0.08; _rainPos[idx + 4] = _rainPos[idx + 1] + len; _rainPos[idx + 5] = nz;
+        }
+      }
+      _rainGeo.attributes.position.needsUpdate = true;
+
+      for (let i = 0; i < _rainRipples.length; i++) {
+        const r = _rainRipples[i];
+        if (!r.active) continue;
+        r.scale += r.speed;
+        r.alpha *= 0.94;
+        r.mesh.scale.set(r.scale, r.scale, 1);
+        r.mat.opacity = r.alpha;
+        if (r.alpha < 0.02) { r.active = false; r.mesh.visible = false; }
+      }
+    } else if (mode === 'kinetic_polyhedron') {
+      camera.position.set(0, 0.3, 8.6);
+      camera.lookAt(0, 0, 0);
+      const sc = 1 + sub * 0.16 + kick * 0.20;
+      _crystalOuter.scale.setScalar(sc);
+      _crystalWire.scale.setScalar(sc * 1.01);
+      _crystalInner.scale.setScalar(0.85 + kick * 0.35);
+      _crystalOuter.material.color.setHex(c1);
+      _crystalOuter.material.opacity = (noLyrics ? 0.58 : 0.34);
+      _crystalInner.material.color.setHex(c2);
+      _crystalInner.material.emissive.setHex(c2);
+      _crystalRing.material.color.setHex(c3);
+      _crystalRing.material.size = 0.06 + hat * 0.06;
+
+      _crystalOuter.rotation.x += 0.004 + snare * 0.015;
+      _crystalOuter.rotation.y += 0.007 + kick * 0.012;
+      _crystalWire.rotation.copy(_crystalOuter.rotation);
+      _crystalInner.rotation.y -= 0.012 + kick * 0.02;
+      _crystalRing.rotation.y += 0.009 + hat * 0.018;
+    } else if (mode === 'wireframe_terrain') {
+      camera.position.set(0, 1.0, 9.2);
+      camera.lookAt(0, -1.4, -12);
+      _terrainWire.material.color.setHex(c1);
+      _terrainWire.material.opacity = (0.35 + kick * 0.32) * lumScale;
+      const pos = _terrainGeo.attributes.position;
+      const scroll = t * (1.8 + snare * 1.5);
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), z = pos.getZ(i);
+        const valley = 0.35 + Math.pow(Math.min(1, Math.abs(x) / 14), 1.35) * 1.35;
+        const h = (Math.sin(x * 0.28 + t * 0.8) * Math.cos((z - scroll) * 0.25) * (1.2 + kick * 1.3)
+                 + Math.sin(x * 0.55 - t * 1.2) * (0.45 + snare * 0.5)) * valley;
+        pos.setY(i, h);
+      }
+      pos.needsUpdate = true;
+      _terrainGeo.computeVertexNormals();
+    } else if (mode === 'star_tunnel') {
+      camera.position.set(Math.sin(t * 0.4) * 0.45 * (0.4 + sub), Math.cos(t * 0.3) * 0.35 * (0.4 + sub), 6.0);
+      camera.lookAt(0, 0, -12);
+      camera.rotation.z = Math.sin(t * 0.25) * 0.15 + snare * 0.08;
+      const spd = 0.14 + kick * 0.32 + sub * 0.08;
+      _tunnelRings.forEach((rg, idx) => {
+        rg.mesh.position.z += spd;
+        if (rg.mesh.position.z > 6) rg.mesh.position.z -= 39.6;
+        rg.mat.color.setHex(idx % 3 === 0 ? c1 : (idx % 3 === 1 ? c2 : c3));
+        rg.mat.opacity = (0.42 + kick * 0.35) * lumScale;
+        rg.mesh.scale.setScalar(1 + kick * 0.12);
+      });
+      const sPos = _tunnelStars.geometry.attributes.position;
+      for (let i = 0; i < sPos.count; i++) {
+        let z = sPos.getZ(i) + spd * 1.5;
+        if (z > 6) z -= 40;
+        sPos.setZ(i, z);
+      }
+      sPos.needsUpdate = true;
+      _tunnelStars.material.color.setHex(c3);
+    } else if (mode === 'aurora_ribbons_3d') {
+      camera.position.set(0, 0.2, 8.8);
+      camera.lookAt(0, 0, -6);
+      _monoliths.forEach((m, idx) => {
+        m.mesh.position.z += 0.06 + snare * 0.12;
+        if (m.mesh.position.z > 6) m.mesh.position.z -= 25.2;
+        m.mesh.position.y = Math.sin(t * 0.9 + m.phase) * 0.65;
+        m.mesh.scale.y = 1 + kick * 0.28;
+        m.mat.color.setHex(idx % 3 === 0 ? c1 : (idx % 3 === 1 ? c2 : c3));
+        m.mat.opacity = (0.35 + kick * 0.25) * lumScale;
+      });
+      const r1 = _ribbon1.geometry.attributes.position, r2 = _ribbon2.geometry.attributes.position;
+      for (let i = 0; i < r1.count; i++) {
+        const u = i / r1.count;
+        const z = 4 - u * 28;
+        const a1 = u * Math.PI * 4 + t * 1.3;
+        const rad = 2.6 + Math.sin(u * Math.PI + t) * (0.6 + sub * 0.7);
+        r1.setXYZ(i, Math.cos(a1) * rad, Math.sin(a1) * rad * 0.45, z);
+        r2.setXYZ(i, Math.cos(a1 + Math.PI) * rad, Math.sin(a1 + Math.PI) * rad * 0.45, z);
+      }
+      r1.needsUpdate = true; r2.needsUpdate = true;
+      _ribbon1.material.color.setHex(c1);
+      _ribbon2.material.color.setHex(c2);
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  return { init, render, isReady: () => _ready };
+})();
+
+/* ─────────────────────────────────────────────────────
    MAIN VISUALIZER EXPORT
 ───────────────────────────────────────────────────── */
 const Visualizer = {
@@ -2868,6 +3270,7 @@ const Visualizer = {
     this._inited = true;
 
     BgEngine.init(document.getElementById('bg-canvas'));
+    ThreeEngine.init(document.getElementById('three-canvas'));
     FxEngine.init(document.getElementById('fx-canvas'));
     CoronaEngine.init(document.getElementById('corona-canvas'));
 
