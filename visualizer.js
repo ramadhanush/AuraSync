@@ -2348,8 +2348,8 @@ class WordUniverse {
     if (!this.words.length) return;
     const W = this.W, H = this.H;
     const effSize = this._getEffSize();
-    const emSize = Math.max(15, Math.min(effSize * 0.42, W * 0.036, H * 0.055));
-    const maxLineEm = Math.max(10, (W * 0.82) / emSize);
+    const emSize = Math.max(18, Math.min(effSize * 0.48, W * 0.075, H * 0.115));
+    const maxLineEm = Math.max(10, (W * 0.84) / emSize);
 
     const linesMap = new Map();
     for (const wo of this.words) {
@@ -2376,8 +2376,8 @@ class WordUniverse {
       };
 
       for (const w of lineWords) {
-        const wEm = Math.max(2.0, w.text.length * 0.78 + 1.35);
-        if (rowWords.length > 0 && (rowEm + wEm > maxLineEm || rowWords.length >= 5)) {
+        const wEm = Math.max(1.25, w.text.length * 0.56 + 0.65);
+        if (rowWords.length > 0 && (rowEm + wEm > maxLineEm || rowWords.length >= 6)) {
           flushRow();
         }
         rowWords.push({ w, em: wEm });
@@ -2774,10 +2774,10 @@ class WordObj {
         tx = W / 2 + dist * spacingX;
         ty = H * 0.5;
         if (dist === 0) {
-          tSz = Math.min(baseSize * 0.66, W * 0.055);
+          tSz = Math.min(baseSize * 0.72, W * 0.095);
           tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.14;
         } else {
-          tSz = Math.min(baseSize * 0.46, W * 0.04);
+          tSz = Math.min(baseSize * 0.48, W * 0.07);
           tAlpha = dist < 0 ? 0.65 : 0.28;
           tBlur = 0; tGlow = dist < 0 ? 0.2 : 0; tRot = 0; sk = 0.14;
         }
@@ -2848,9 +2848,9 @@ class WordObj {
     /* ── 12. IG STORY POP (Responsive vertical book-style lines, zero overlap) ─ */
     else if (choreo === 'ig_story') {
       const rowDiff = (this.visualRow ?? 0) - activeVisualRow;
-      const emSize = Math.max(15, Math.min(baseSize * 0.42, W * 0.036, H * 0.055));
+      const emSize = Math.max(18, Math.min(baseSize * 0.48, W * 0.075, H * 0.115));
       tx = W * 0.5 + (this.bookOffsetEm || 0) * emSize;
-      ty = H * 0.56 + rowDiff * Math.max(44, H * 0.105);
+      ty = H * 0.54 + rowDiff * Math.max(46, emSize * 1.48);
       tRot = 0; tBlur = 0; sk = 0.085;
 
       if (dist > 0) {
