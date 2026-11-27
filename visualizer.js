@@ -1171,7 +1171,7 @@ const FxEngine = (() => {
         : ((_scene3D && _scene3D !== 'auto') ? _scene3D : _pickAuto3DMode());
       ThreeEngine.render({
         t, mode, cols: _getActiveColors(),
-        sub: _sSub, kick: _sKick, snare: _sSnare, hat: _sHat,
+        sub: _sSub, kick: Math.max(_sKick, _beatEnergy * 0.85), snare: Math.max(_sSnare, _beatEnergy * 0.65), hat: _sHat,
         noLyrics: _noLyricsActive
       });
       return;
@@ -4331,17 +4331,18 @@ const ThreeEngine = (() => {
     } else if (mode === 'wireframe_terrain') {
       camera.position.set(0, 1.0, 9.2);
       camera.lookAt(0, -1.4, -12);
-      _terrainKick  += (kick  - _terrainKick)  * 0.08;
-      _terrainSnare += (snare - _terrainSnare) * 0.08;
-      _terrainScroll += 0.028 + _terrainSnare * 0.024;
+      _terrainKick  += (kick  - _terrainKick)  * 0.16;
+      _terrainSnare += (snare - _terrainSnare) * 0.15;
+      // Continuous endless forward scroll (wrapped cleanly to prevent float drift)
+      _terrainScroll = (_terrainScroll + 0.095 + _terrainSnare * 0.12) % ((Math.PI * 2) / 0.06);
       _terrainWire.material.color.setHex(c1);
-      _terrainWire.material.opacity = (0.34 + _terrainKick * 0.24) * lumScale;
+      _terrainWire.material.opacity = (0.34 + _terrainKick * 0.46) * lumScale;
       const pos = _terrainGeo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
         const x = pos.getX(i), z = pos.getZ(i);
         const valley = 0.35 + Math.pow(Math.min(1, Math.abs(x) / 14), 1.35) * 1.35;
-        const h = (Math.sin(x * 0.26 + t * 0.45) * Math.cos((z - _terrainScroll) * 0.22) * (1.05 + _terrainKick * 0.45)
-                 + Math.sin(x * 0.48 - t * 0.65) * (0.38 + _terrainSnare * 0.22)) * valley;
+        const h = (Math.sin(x * 0.26 + t * 0.55) * Math.cos((z - _terrainScroll) * 0.24) * (1.10 + _terrainKick * 1.45)
+                 + Math.sin(x * 0.50 - (z - _terrainScroll) * 0.18) * (0.42 + _terrainSnare * 0.72)) * valley;
         pos.setY(i, h);
       }
       pos.needsUpdate = true;
