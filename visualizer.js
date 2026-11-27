@@ -1678,6 +1678,8 @@ const FxEngine = (() => {
 
   function _drawDancingShapes(t) {
     if (!_noLyricsActive) return;
+    // If user explicitly chose a 3D scene while No-Lyrics Visual is on Auto, keep 3D clean without overlapping 2D center clutter
+    if (_noLyricsStyle === 'auto' && _scene3D !== 'off' && _scene3D !== 'auto') return;
     _ensureNoLyricsPools();
 
     const cols = _getActiveColors();
@@ -2849,8 +2851,16 @@ function extractVibeFromImage(imageUrl) {
         else if (hue >= 245 && hue < 310) vibe = sat > 0.52 ? 'energetic' : 'dreamy';
         else vibe = 'romantic';
 
-        const accent = _rgbToHex(domR, domG, domB);
-        const accent2 = _rgbToHex(secR, secG, secB);
+        let accent = _rgbToHex(domR, domG, domB);
+        let accent2 = _rgbToHex(secR, secG, secB);
+        // Ensure extracted accent is never dark/muddy on dark-mode UI & 3D visuals
+        if (sat < 0.14) {
+          accent = '#93c5fd';
+          accent2 = '#cbd5e1';
+        } else if (domL < 0.56) {
+          const boost = 0.58 / Math.max(0.18, domL);
+          accent = _rgbToHex(Math.min(255, domR * boost), Math.min(255, domG * boost), Math.min(255, domB * boost));
+        }
         const bg0 = _rgbToHex(domR * 0.09, domG * 0.09, domB * 0.09);
         const bg1 = _rgbToHex(secR * 0.12, secG * 0.12, secB * 0.12);
 
@@ -3413,8 +3423,10 @@ const Visualizer = {
   },
   setEnabled(v) {
     BgEngine.setEnabled(v);
+    const thEl = document.getElementById('three-canvas');
     const fxEl = document.getElementById('fx-canvas');
     const coEl = document.getElementById('corona-canvas');
+    if (thEl) thEl.style.opacity = v ? '1' : '0';
     if (fxEl) fxEl.style.opacity = v ? '1' : '0';
     if (coEl) coEl.style.opacity = v ? '1' : '0';
   },

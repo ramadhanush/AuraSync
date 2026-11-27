@@ -168,7 +168,7 @@ function applySettings(reapplyVibe = false) {
     Visualizer.wordUniverse.showAll  = showAll;
     Visualizer.wordUniverse._layoutBookRows?.();
   }
-  D.singBar.classList.toggle('hidden', !singBar);
+  D.singBar.classList.toggle('hidden', !singBar || S.lyrics?.type !== 'synced');
   D.coverBackdrop.style.opacity = bgEnabled ? '0.16' : '0';
   D.viz.classList.toggle('controls-pinned', !!keepControlsOpen);
   if (keepControlsOpen) D.playerDock.classList.remove('collapsed');
@@ -295,6 +295,7 @@ async function onTrackChange(track) {
       Visualizer.wordUniverse.render();
       Visualizer.setNoLyricsMode(false);
       D.noLyrics.classList.remove('active');
+      D.singBar.classList.toggle('hidden', !S.settings.singBar);
     } else {
       S.flatWords = [];
       Visualizer.wordUniverse.load([]);
@@ -302,6 +303,7 @@ async function onTrackChange(track) {
       D.singNext.textContent = '';
       Visualizer.setNoLyricsMode(true, _detectedVibe);
       D.noLyrics.classList.remove('active');
+      D.singBar.classList.add('hidden');
     }
 
     applyActiveVibe();
