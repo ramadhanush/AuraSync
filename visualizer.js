@@ -40,6 +40,9 @@ const CHOREO_LABELS = {
   rain_drop:         'Raindrop Drift',
   orbital_vortex:    'Orbital Vortex',
   '3d_depth_stage':  '3D Depth Stage',
+  'sphere_globe_3d': '3D Sphere Globe',
+  'helix_spiral_3d': '3D Helix Spiral',
+  'carousel_ring_3d':'3D Carousel Ring',
   spotlight_stage:   'Stage Spotlight',
   bloom_float:       'Lantern Bloom',
   typewriter_glitch: 'Glitch Pulse'
@@ -2802,23 +2805,107 @@ class WordObj {
       }
     }
 
-    /* ── 13. 3D DEPTH STAGE (Perspective Z-depth stage) ───── */
+    /* ── 13. 3D DEPTH STAGE (Wide non-clustered Z-depth stage) ── */
     else if (choreo === '3d_depth_stage') {
-      if (dist >= -4 && dist <= 5) {
-        const absD = Math.abs(dist);
-        const persp = 1 / (1 + absD * 0.36);
-        tx = W * 0.5 + dist * (W * 0.115 * persp) + Math.sin(dist * 0.7) * (W * 0.025);
-        ty = H * 0.50 + dist * (H * 0.055 * persp) - (1 - persp) * (H * 0.06);
+      if (dist >= -5 && dist <= 5) {
+        const persp = 1 / (1 + absDist * 0.34);
         if (dist === 0) {
-          tSz = baseSize * 0.86;
+          tx = W * 0.5;
+          ty = H * 0.49;
+          tSz = baseSize * 0.94 * beatScale;
           tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.12;
         } else {
-          tSz = baseSize * (0.68 * persp);
-          tAlpha = Math.max(0.14, 0.82 * persp);
-          tBlur = absD > 2 ? Math.min(3, (absD - 2) * 1.1) : 0;
-          tGlow = dist < 0 ? 0.25 : 0.1;
-          tRot = dist * 2.4;
+          // Spread words across all 4 quarters with perspective foreshortening so they never cluster
+          tx = W * 0.5 + qSignX * W * (0.24 + absDist * 0.055 * persp);
+          ty = H * 0.49 + qSignY * H * (0.16 + absDist * 0.045 * persp);
+          tSz = baseSize * (0.58 * persp);
+          tAlpha = Math.max(0.14, 0.78 * persp);
+          tBlur = absDist > 2 ? Math.min(2.8, (absDist - 2) * 0.95) : 0;
+          tGlow = dist < 0 ? 0.22 : 0.08;
+          tRot = qSignX * absDist * 1.8;
           sk = 0.09;
+        }
+      }
+    }
+
+    /* ── 14. 3D SPHERE GLOBE (Words wrap around a rotating 3D globe) ─ */
+    else if (choreo === 'sphere_globe_3d') {
+      if (Math.abs(dist) <= 13) {
+        if (dist === 0) {
+          tx = W * 0.5;
+          ty = H * 0.49;
+          tSz = baseSize * 0.96 * beatScale;
+          tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.11;
+        } else {
+          const R = Math.min(W, H) * 0.37;
+          const lon = dist * 0.52 + Math.sin(tf * 0.25) * 0.12;
+          const lat = Math.sin(dist * 0.95 + this.idx * 0.45) * 0.72;
+          const x3 = R * Math.cos(lat) * Math.sin(lon);
+          const y3 = R * Math.sin(lat) + (dist * H * 0.015);
+          const z3 = R * Math.cos(lat) * Math.cos(lon);
+          const fov = R * 2.6;
+          const persp = fov / Math.max(80, fov - z3);
+          const frontFactor = (z3 + R) / (2 * R); // 0 = back of globe, 1 = front
+          tx = W * 0.5 + x3 * persp * 1.25;
+          ty = H * 0.49 + y3 * persp;
+          tSz = baseSize * (0.20 + frontFactor * 0.34) * persp;
+          tAlpha = Math.max(0.06, 0.10 + Math.pow(frontFactor, 1.3) * 0.72);
+          tBlur = frontFactor < 0.42 ? (0.42 - frontFactor) * 4.5 : 0;
+          tGlow = frontFactor > 0.7 ? 0.24 : 0;
+          tRot = Math.sin(lon) * Math.sin(lat) * 14;
+          sk = 0.085;
+        }
+      }
+    }
+
+    /* ── 15. 3D HELIX SPIRAL (Vertical 3D DNA ribbon of lyrics) ─────── */
+    else if (choreo === 'helix_spiral_3d') {
+      if (Math.abs(dist) <= 10) {
+        if (dist === 0) {
+          tx = W * 0.5; ty = H * 0.49;
+          tSz = baseSize * 0.94 * beatScale;
+          tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.12;
+        } else {
+          const ang = dist * 0.68 + tf * 0.18;
+          const Rx = W * 0.30, Rz = 260;
+          const x3 = Math.sin(ang) * Rx;
+          const z3 = Math.cos(ang) * Rz;
+          const persp = 680 / Math.max(120, 680 - z3);
+          const front = (z3 + Rz) / (2 * Rz);
+          tx = W * 0.5 + x3 * persp;
+          ty = H * 0.49 + dist * H * 0.065;
+          tSz = baseSize * (0.22 + front * 0.30) * persp;
+          tAlpha = Math.max(0.08, 0.14 + front * 0.68);
+          tBlur = front < 0.45 ? (0.45 - front) * 3.5 : 0;
+          tGlow = front > 0.7 ? 0.2 : 0;
+          tRot = Math.cos(ang) * 8;
+          sk = 0.09;
+        }
+      }
+    }
+
+    /* ── 16. 3D CAROUSEL RING (Tilted 3D stage turntable) ─────────── */
+    else if (choreo === 'carousel_ring_3d') {
+      if (Math.abs(dist) <= 9) {
+        if (dist === 0) {
+          tx = W * 0.5; ty = H * 0.50;
+          tSz = baseSize * 0.94 * beatScale;
+          tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.12;
+        } else {
+          const ang = dist * 0.58;
+          const Rx = W * 0.36, Rz = 280;
+          const x3 = Math.sin(ang) * Rx;
+          const z3 = Math.cos(ang) * Rz;
+          const persp = 720 / Math.max(140, 720 - z3);
+          const front = (z3 + Rz) / (2 * Rz);
+          tx = W * 0.5 + x3 * persp;
+          ty = H * 0.50 - z3 * 0.28 + Math.sin(ang) * H * 0.06;
+          tSz = baseSize * (0.22 + front * 0.30) * persp;
+          tAlpha = Math.max(0.08, 0.12 + front * 0.70);
+          tBlur = front < 0.45 ? (0.45 - front) * 3.2 : 0;
+          tGlow = front > 0.7 ? 0.22 : 0;
+          tRot = Math.sin(ang) * 6;
+          sk = 0.10;
         }
       }
     }
@@ -2887,7 +2974,7 @@ class WordObj {
 
     // Center safe-zone repulsion ONLY for far upcoming ambient words (dist >= 2)
     // so active/exiting words (dist <= 1) never jump abruptly after leaving center
-    if (dist >= 2 && !sameLine && choreo !== 'ig_story' && choreo !== 'karaoke_sweep' && choreo !== 'wave_ribbon' && choreo !== 'horizon_glide' && choreo !== 'typewriter_stack' && choreo !== '3d_depth_stage') {
+    if (dist >= 2 && !sameLine && choreo !== 'ig_story' && choreo !== 'karaoke_sweep' && choreo !== 'wave_ribbon' && choreo !== 'horizon_glide' && choreo !== 'typewriter_stack' && choreo !== '3d_depth_stage' && choreo !== 'sphere_globe_3d' && choreo !== 'helix_spiral_3d' && choreo !== 'carousel_ring_3d') {
       const dxC = tx - W * 0.5;
       const dyC = ty - H * 0.5;
       if (Math.abs(dxC) < W * 0.22 && Math.abs(dyC) < H * 0.14) {
