@@ -460,10 +460,14 @@ const BgEngine = (() => {
       }
       if (d.x > 1.05) d.x -= 1.1;
       const sx = d.x * W, sy = d.y * H;
-      const dx = wind * W * 1.4, dy = d.len;
-      ctx.strokeStyle = d.layer === 2 ? '#e2e8f0' : _vibe.accent;
-      ctx.lineWidth = d.layer === 0 ? 0.7 : (d.layer === 1 ? 1.1 : 1.5);
-      ctx.globalAlpha = d.layer === 0 ? 0.14 : (d.layer === 1 ? 0.24 : 0.36);
+      const dx = wind * W * 1.4, dy = d.len * 1.35;
+      const dg = ctx.createLinearGradient(sx, sy, sx + dx, sy + dy);
+      dg.addColorStop(0, 'transparent');
+      dg.addColorStop(0.75, d.layer === 2 ? '#e2e8f055' : _vibe.accent + '44');
+      dg.addColorStop(1, d.layer === 2 ? '#ffffffaa' : _vibe.accent + '88');
+      ctx.strokeStyle = dg;
+      ctx.lineWidth = d.layer === 0 ? 0.9 : (d.layer === 1 ? 1.4 : 2.0);
+      ctx.globalAlpha = d.layer === 0 ? 0.45 : (d.layer === 1 ? 0.65 : 0.85);
       ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + dx, sy + dy); ctx.stroke();
     }
 
@@ -665,7 +669,7 @@ const BgEngine = (() => {
     }
   }
 
-  return { init, draw, applyVibe, setEnabled, setPace, setBeat, setAnim, getVibe: () => _vibe };
+  return { init, draw, applyVibe, setEnabled, setPace, setBeat, setAnim, getVibe: () => _vibe, getAnim: () => _anim };
 })();
 
 /* ─────────────────────────────────────────────────────
@@ -2158,6 +2162,61 @@ const FxEngine = (() => {
   function setConstellationPts(pts) { _constellationPts = pts; }
   function setSpotlight(pt) { _spotlightTarget = pt; }
 
+  const _glassDrops = [];
+  function _drawGlassDroplets(t) {
+    const active3D = (_scene3D === 'rain_storm_3d') || (_scene3D === 'auto' && _pickAuto3DMode() === 'rain_storm_3d');
+    const activeNL = _noLyricsActive && (_noLyricsStyle === 'rain_atmosphere' || (_noLyricsStyle === 'auto' && NO_LYRICS_MODES[_noLyricsSeed % NO_LYRICS_MODES.length] === 'rain_atmosphere'));
+    const activeBG = BgEngine.getAnim && BgEngine.getAnim() === 'rain';
+    if (!active3D && !activeNL && !activeBG) return;
+
+    if (!_glassDrops.length) {
+      for (let i = 0; i < 28; i++) {
+        _glassDrops.push({
+          x: Math.random(), y: Math.random(),
+          r: 2.5 + Math.random() * 5.2,
+          slide: i % 3 === 0,
+          vy: 0.00035 + Math.random() * 0.00065,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+    }
+    const count = window.__LV_LOW_END ? 14 : _glassDrops.length;
+    ctx.save();
+    for (let i = 0; i < count; i++) {
+      const g = _glassDrops[i];
+      if (g.slide) {
+        g.y += g.vy * (1 + _sKick * 0.8);
+        g.x += Math.sin(t * 1.4 + g.phase) * 0.00018;
+        if (g.y > 1.04) { g.y = -0.04; g.x = Math.random(); }
+      }
+      const px = g.x * W, py = g.y * H;
+      // Wet trail behind sliding droplets
+      if (g.slide) {
+        const tg = ctx.createLinearGradient(px, py - g.r * 5, px, py);
+        tg.addColorStop(0, 'transparent');
+        tg.addColorStop(1, 'rgba(200,225,255,0.16)');
+        ctx.strokeStyle = tg;
+        ctx.lineWidth = g.r * 0.55;
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(px, py - g.r * 5); ctx.lineTo(px, py); ctx.stroke();
+      }
+      // Translucent refractive droplet body + subtle dark edge
+      ctx.fillStyle = 'rgba(200, 225, 255, 0.14)';
+      ctx.strokeStyle = 'rgba(10, 18, 35, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(px, py, g.r * 0.88, g.r * 1.08, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Crisp specular highlight dot on upper-left
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.beginPath();
+      ctx.arc(px - g.r * 0.28, py - g.r * 0.32, Math.max(0.9, g.r * 0.24), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function draw() {
     _t++;
     ctx.clearRect(0, 0, W, H);
@@ -2166,6 +2225,7 @@ const FxEngine = (() => {
     _draw3DScene(_t * 0.016);
     _drawReactor(_t * 0.016);
     _drawDancingShapes(_t * 0.016);
+    _drawGlassDroplets(_t * 0.016);
     _drawSpotlight();
     _drawConstellation();
 
@@ -3018,7 +3078,7 @@ const ThreeEngine = (() => {
   let _groups = {};
 
   // Rain pools
-  let _rainGeo, _rainPos, _rainVel, _rainWaterGeo, _rainWaterMesh;
+  let _rainGeo, _rainPos, _rainVel, _rainStreetMat;
   const _rainRipples = [], _rainClouds = [];
   // Meadow pools
   let _meadowMoon, _meadowHalo, _meadowGrassMat, _meadowFireflies;
@@ -3136,67 +3196,188 @@ const ThreeEngine = (() => {
     return Number.isNaN(n) ? 0x38bdf8 : n;
   }
 
+  function _makeRainDropTex() {
+    return _makeCanvasTex(32, 128, (cx, w, h) => {
+      const g = cx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0.0, 'rgba(220,235,255,0)');
+      g.addColorStop(0.55, 'rgba(220,235,255,0.28)');
+      g.addColorStop(0.88, 'rgba(255,255,255,0.75)');
+      g.addColorStop(1.0, 'rgba(255,255,255,0)');
+      cx.fillStyle = g;
+      cx.beginPath();
+      cx.ellipse(w / 2, h * 0.55, 3.2, h * 0.44, 0, 0, Math.PI * 2);
+      cx.fill();
+    });
+  }
+
+  function _makeStreetLamp(glowTex, side) {
+    const lamp = new THREE.Group();
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6, metalness: 0.5 });
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 6.2, 8), ironMat);
+    post.position.y = 3.1;
+    lamp.add(post);
+
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.35, 8), ironMat);
+    arm.rotation.z = side * 1.18;
+    arm.position.set(-side * 0.52, 6.05, 0);
+    lamp.add(arm);
+
+    const bulb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 12, 12),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a, fog: false })
+    );
+    bulb.position.set(-side * 1.05, 5.82, 0);
+    lamp.add(bulb);
+
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTex, color: 0xf59e0b, transparent: true, opacity: 0.92,
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+    }));
+    halo.position.copy(bulb.position);
+    halo.scale.set(4.8, 4.8, 1);
+    lamp.add(halo);
+
+    // Soft warm volumetric rain cone under lamp
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(2.4, 5.8, 18, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xf59e0b, transparent: true, opacity: 0.055,
+        side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+      })
+    );
+    cone.position.set(-side * 1.05, 2.9, 0);
+    lamp.add(cone);
+    return lamp;
+  }
+
   function _buildRainGroup() {
     const g = new THREE.Group();
-    // Reflective wet water / street plane
-    _rainWaterGeo = new THREE.PlaneGeometry(76, 76, 44, 44);
-    _rainWaterGeo.rotateX(-Math.PI / 2);
-    const waterMat = new THREE.MeshStandardMaterial({
-      color: 0x050912,
-      metalness: 0.90,
-      roughness: 0.14,
-      flatShading: false
-    });
-    _rainWaterMesh = new THREE.Mesh(_rainWaterGeo, waterMat);
-    _rainWaterMesh.position.y = -3.2;
-    g.add(_rainWaterMesh);
+    const glowTex = _makeGlowTex();
+    const cloudTex = _makeCloudTex();
+    const dropTex = _makeRainDropTex();
 
-    // 1400 3D motion-blurred rain streaks
-    const count = 1400;
-    _rainPos = new Float32Array(count * 6);
+    // GLSL Wet Asphalt Street & Puddle Reflection Shader
+    const streetGeo = new THREE.PlaneGeometry(70, 70, 1, 1);
+    streetGeo.rotateX(-Math.PI / 2);
+    _rainStreetMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uBeat: { value: 0 },
+        uAccent: { value: new THREE.Color(0x38bdf8) }
+      },
+      vertexShader: `
+        varying vec3 vWorld;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorld = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uBeat;
+        uniform vec3 uAccent;
+        varying vec3 vWorld;
+        void main() {
+          vec2 p = vWorld.xz;
+          // Procedural puddle & asphalt grain
+          float puddle = smoothstep(-0.15, 0.45, sin(p.x * 0.45) * cos(p.y * 0.38) + sin(p.x * 0.9 - p.y * 0.7) * 0.45);
+          // Animated raindrop ripple rings in puddles
+          float rip = 0.0;
+          for (int i = 0; i < 4; i++) {
+            float fi = float(i);
+            vec2 rc = vec2(sin(fi * 3.1) * 5.5, -4.0 - fi * 4.5);
+            float d = length(p - rc);
+            float phase = fract(uTime * 0.55 + fi * 0.27);
+            float ring = exp(-abs(d - phase * 2.4) * 5.5) * (1.0 - phase);
+            rip += ring;
+          }
+
+          vec3 asphalt = vec3(0.025, 0.032, 0.052) * (0.85 + 0.15 * sin(p.x * 12.0) * cos(p.y * 12.0));
+          vec3 col = asphalt;
+
+          // Elongated wet-street reflections from 6 warm amber street lamps (x = +-4.8, z = -2, -10, -18)
+          for (int i = 0; i < 3; i++) {
+            float lz = -2.0 - float(i) * 8.0;
+            for (int s = -1; s <= 1; s += 2) {
+              float lx = float(s) * 4.7;
+              float dx = abs(p.x - lx) + rip * 0.15 * sin(p.y * 6.0);
+              float dz = abs(p.y - lz);
+              float streak = exp(-dx * 1.45) * exp(-dz * 0.22);
+              col += vec3(1.0, 0.66, 0.22) * streak * (0.42 + puddle * 0.55 + uBeat * 0.18);
+            }
+          }
+
+          // Distant cyan/accent cafe & city neon reflection down the center wet road
+          float centerGlow = exp(-abs(p.x) * 0.22) * exp(-abs(p.y + 18.0) * 0.08);
+          col += uAccent * centerGlow * (0.28 + puddle * 0.32);
+          col += vec3(0.55, 0.78, 1.0) * rip * puddle * 0.35;
+
+          float distFade = smoothstep(38.0, 6.0, length(p));
+          gl_FragColor = vec4(col * distFade, 0.96);
+        }
+      `,
+      transparent: true
+    });
+    const streetMesh = new THREE.Mesh(streetGeo, _rainStreetMat);
+    streetMesh.position.y = -3.2;
+    g.add(streetMesh);
+
+    // 6 Cozy Street Lamps lining left & right sidewalks
+    [-2, -10, -18].forEach(z => {
+      const lLamp = _makeStreetLamp(glowTex, -1);
+      lLamp.position.set(-5.8, -3.2, z);
+      g.add(lLamp);
+      const rLamp = _makeStreetLamp(glowTex, 1);
+      rLamp.position.set(5.8, -3.2, z);
+      g.add(rLamp);
+    });
+
+    // Distant cozy building silhouettes with warm lit windows
+    for (let i = 0; i < 6; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const bH = 6 + (i % 3) * 2.5;
+      const bMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(4.5, bH, 4.5),
+        new THREE.MeshStandardMaterial({ color: 0x090d18, roughness: 0.9 })
+      );
+      bMesh.position.set(side * (9.5 + (i % 2) * 2.5), -3.2 + bH * 0.5, -10 - i * 3.5);
+      g.add(bMesh);
+      // Warm cafe/apartment window glow
+      const wMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.1, 0.8),
+        new THREE.MeshBasicMaterial({ color: i % 3 === 0 ? 0x38bdf8 : 0xfdba74, transparent: true, opacity: 0.55, fog: false })
+      );
+      wMesh.position.set(bMesh.position.x - side * 2.26, -1.2 + (i % 2) * 1.4, bMesh.position.z);
+      wMesh.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+      g.add(wMesh);
+    }
+
+    // Soft tapered 3D raindrop particles (instead of harsh wireframe lines)
+    const count = 900;
+    _rainPos = new Float32Array(count * 3);
     _rainVel = new Float32Array(count);
     for (let i = 0; i < count; i++) {
-      const x = (Math.random() - 0.5) * 34;
-      const y = -3.2 + Math.random() * 20;
-      const z = -22 + Math.random() * 28;
-      const len = 0.65 + Math.random() * 0.75;
-      _rainVel[i] = 0.34 + Math.random() * 0.28;
-      const idx = i * 6;
-      _rainPos[idx] = x;     _rainPos[idx + 1] = y;       _rainPos[idx + 2] = z;
-      _rainPos[idx + 3] = x - 0.08; _rainPos[idx + 4] = y + len; _rainPos[idx + 5] = z;
+      _rainPos[i * 3]     = (Math.random() - 0.5) * 30;
+      _rainPos[i * 3 + 1] = -3.2 + Math.random() * 19;
+      _rainPos[i * 3 + 2] = -20 + Math.random() * 26;
+      _rainVel[i] = 0.26 + Math.random() * 0.22;
     }
     _rainGeo = new THREE.BufferGeometry();
     _rainGeo.setAttribute('position', new THREE.BufferAttribute(_rainPos, 3));
-    const rainMat = new THREE.LineBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.42 });
-    g.add(new THREE.LineSegments(_rainGeo, rainMat));
+    const rainMat = new THREE.PointsMaterial({
+      map: dropTex, color: 0xdbeafe, size: 0.72,
+      transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    g.add(new THREE.Points(_rainGeo, rainMat));
 
-    // Pool of 3D expanding water ripple rings
-    for (let i = 0; i < 28; i++) {
-      const rGeo = new THREE.RingGeometry(0.14, 0.19, 32);
-      rGeo.rotateX(-Math.PI / 2);
-      const rMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0, side: THREE.DoubleSide });
-      const mesh = new THREE.Mesh(rGeo, rMat);
-      mesh.position.y = -3.17;
-      mesh.visible = false;
-      g.add(mesh);
-      _rainRipples.push({ mesh, mat: rMat, active: false, scale: 1, alpha: 0, speed: 0.08 });
-    }
-
-    // Overhead storm cloud deck + distant blurred horizon bokeh lights
-    const cloudTex = _makeCloudTex();
-    for (let i = 0; i < 8; i++) {
-      const cMat = new THREE.MeshBasicMaterial({ map: cloudTex, transparent: true, opacity: 0.35, depthWrite: false, color: 0x334155 });
+    // Overhead storm clouds
+    for (let i = 0; i < 7; i++) {
+      const cMat = new THREE.MeshBasicMaterial({ map: cloudTex, transparent: true, opacity: 0.34, depthWrite: false, color: 0x334155, fog: false });
       const cMesh = new THREE.Mesh(new THREE.PlaneGeometry(18, 9), cMat);
-      cMesh.position.set(-16 + i * 4.8, 5.5 + (i % 3) * 1.1, -18 - (i % 2) * 4);
+      cMesh.position.set(-16 + i * 5.2, 5.5 + (i % 3) * 1.1, -18 - (i % 2) * 4);
       g.add(cMesh);
-      _rainClouds.push({ mesh: cMesh, speed: 0.012 + (i % 3) * 0.005 });
-    }
-    const glowTex = _makeGlowTex();
-    for (let i = 0; i < 14; i++) {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: i % 2 === 0 ? 0x38bdf8 : 0xf59e0b, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending }));
-      sp.position.set(-16 + i * 2.5, -2.5 + (i % 3) * 0.35, -24 - (i % 4) * 2);
-      sp.scale.set(1.4, 1.4, 1);
-      g.add(sp);
+      _rainClouds.push({ mesh: cMesh, speed: 0.010 + (i % 3) * 0.004 });
     }
     return g;
   }
@@ -3788,57 +3969,27 @@ const ThreeEngine = (() => {
     Object.entries(_groups).forEach(([k, gr]) => { gr.visible = (k === mode); });
 
     if (mode === 'rain_storm_3d') {
-      camera.position.set(Math.sin(t * 0.25) * 0.35, 0.35, 8.2);
-      camera.lookAt(0, -0.6, -6);
-      if (kick > 0.78 && Math.random() < 0.14) _flashLight.intensity = 10.0 * lumScale;
+      camera.position.set(Math.sin(t * 0.22) * 0.35, 0.2, 8.2);
+      camera.lookAt(0, -0.55, -8);
+      if (kick > 0.80 && Math.random() < 0.12) _flashLight.intensity = 9.0 * lumScale;
 
-      // Subtle ripple displacement on reflective water plane
-      const wPos = _rainWaterGeo.attributes.position;
-      for (let i = 0; i < wPos.count; i++) {
-        const x = wPos.getX(i), z = wPos.getZ(i);
-        wPos.setY(i, Math.sin(x * 0.45 + t * 2.2) * Math.cos(z * 0.45 - t * 1.8) * (0.045 + sub * 0.07));
-      }
-      wPos.needsUpdate = true;
-      _rainWaterGeo.computeVertexNormals();
+      _rainStreetMat.uniforms.uTime.value = t;
+      _rainStreetMat.uniforms.uBeat.value = kick * 0.6 + snare * 0.4;
+      _rainStreetMat.uniforms.uAccent.value.setHex(c1);
 
-      // Update 1400 3D rain streaks
-      const windX = 0.035 + Math.sin(t * 0.4) * 0.015;
-      const speedMult = 1 + kick * 0.45;
+      const windX = 0.025 + Math.sin(t * 0.4) * 0.012;
+      const speedMult = 1 + kick * 0.38;
       for (let i = 0; i < _rainVel.length; i++) {
-        const idx = i * 6;
-        const dy = _rainVel[i] * speedMult;
-        _rainPos[idx]     += windX; _rainPos[idx + 1] -= dy;
-        _rainPos[idx + 3] += windX; _rainPos[idx + 4] -= dy;
+        const idx = i * 3;
+        _rainPos[idx]     += windX;
+        _rainPos[idx + 1] -= _rainVel[i] * speedMult;
         if (_rainPos[idx + 1] <= -3.2) {
-          if (Math.random() < 0.06) {
-            const slot = _rainRipples.find(r => !r.active);
-            if (slot) {
-              slot.active = true; slot.scale = 0.4; slot.alpha = 0.68 * lumScale;
-              slot.speed = 0.07 + snare * 0.05;
-              slot.mesh.position.x = _rainPos[idx];
-              slot.mesh.position.z = _rainPos[idx + 2];
-              slot.mesh.visible = true;
-              slot.mat.color.setHex(Math.random() > 0.5 ? c1 : c3);
-            }
-          }
-          const nx = (Math.random() - 0.5) * 34;
-          const nz = -22 + Math.random() * 28;
-          const len = 0.65 + Math.random() * 0.75;
-          _rainPos[idx] = nx;     _rainPos[idx + 1] = 15 + Math.random() * 3;     _rainPos[idx + 2] = nz;
-          _rainPos[idx + 3] = nx - 0.08; _rainPos[idx + 4] = _rainPos[idx + 1] + len; _rainPos[idx + 5] = nz;
+          _rainPos[idx]     = (Math.random() - 0.5) * 30;
+          _rainPos[idx + 1] = 15 + Math.random() * 3;
+          _rainPos[idx + 2] = -20 + Math.random() * 26;
         }
       }
       _rainGeo.attributes.position.needsUpdate = true;
-
-      for (let i = 0; i < _rainRipples.length; i++) {
-        const r = _rainRipples[i];
-        if (!r.active) continue;
-        r.scale += r.speed;
-        r.alpha *= 0.94;
-        r.mesh.scale.set(r.scale, r.scale, 1);
-        r.mat.opacity = r.alpha;
-        if (r.alpha < 0.02) { r.active = false; r.mesh.visible = false; }
-      }
       _rainClouds.forEach(cl => {
         cl.mesh.position.x += cl.speed;
         if (cl.mesh.position.x > 20) cl.mesh.position.x = -20;
