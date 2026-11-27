@@ -1980,8 +1980,102 @@ const FxEngine = (() => {
     get dead() { return this.life >= this.maxLife; }
   }
 
-  function triggerWordFX(x, y, color) {
+  class EmojiParticle {
+    constructor(x, y, emoji, glowCol) {
+      const side = Math.random() > 0.5 ? 1 : -1;
+      this.x = x + side * (55 + Math.random() * 85);
+      this.y = y + (Math.random() - 0.5) * 36;
+      this.vx = side * (0.35 + Math.random() * 0.55);
+      this.vy = -(0.85 + Math.random() * 0.85);
+      this.emoji = emoji;
+      this.glowCol = glowCol;
+      this.baseSize = 24 + Math.random() * 14;
+      this.phase = Math.random() * Math.PI * 2;
+      this.rot = (Math.random() - 0.5) * 0.25;
+      this.drot = (Math.random() - 0.5) * 0.012;
+      this.life = 0;
+      this.maxLife = 72;
+    }
+    update() {
+      this.life++;
+      this.x += this.vx + Math.sin(this.life * 0.12 + this.phase) * 0.45;
+      this.y += this.vy;
+      this.vy *= 0.99;
+      this.rot += this.drot;
+    }
+    draw() {
+      const p = this.life / this.maxLife;
+      const pop = p < 0.16 ? (0.35 + (p / 0.16) * 0.78) : (1.13 - Math.max(0, p - 0.16) * 0.15);
+      const alpha = p < 0.15 ? (p / 0.15) : Math.max(0, 1 - (p - 0.15) / 0.85);
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.rotate(this.rot);
+      ctx.scale(pop, pop);
+      ctx.globalAlpha = alpha * 0.92;
+      ctx.font = `${Math.round(this.baseSize)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      if (!window.__LV_LOW_END) { ctx.shadowColor = this.glowCol; ctx.shadowBlur = 14; }
+      ctx.fillText(this.emoji, 0, 0);
+      ctx.restore();
+    }
+    get dead() { return this.life >= this.maxLife; }
+  }
+
+  const _emojiParticles = [];
+  let _emojiFxEnabled = true;
+  let _lastEmojiAt = 0;
+  let _emojiWordCounter = 0;
+  const LYRIC_EMOJI_RULES = [
+    { re: /\b(love|heart|hearts|adore|kiss|darling|babe|baby|crush|forever|soul|hug)\b/i, list: ['💖', '💘', '💕', '✨'] },
+    { re: /\b(fire|burn|burning|flame|flames|lit|hot|smoke|heat|spark|wild|crazy)\b/i, list: ['🔥', '⚡', '💥'] },
+    { re: /\b(rain|raining|storm|tears|tear|cry|crying|weep|sad|broken|pain|hurt|lonely|alone)\b/i, list: ['🌧️', '💧', '💔', '🫧'] },
+    { re: /\b(star|stars|moon|night|midnight|sky|space|galaxy|universe|cosmos|dream|dreams)\b/i, list: ['✨', '🌙', '⭐', '🪐'] },
+    { re: /\b(sun|sunshine|shine|bright|gold|golden|light|glow|morning)\b/i, list: ['☀️', '🌟', '✨'] },
+    { re: /\b(ocean|sea|wave|waves|water|swim|dive|blue|tide)\b/i, list: ['🌊', '🫧', '🐚'] },
+    { re: /\b(dance|dancing|party|club|beat|music|song|sing|vibe|groove|rhythm|dj)\b/i, list: ['🪩', '🎵', '🎶', '🎧'] },
+    { re: /\b(money|cash|rich|diamond|diamonds|crown|king|queen|boss|win|champ)\b/i, list: ['👑', '💎', '💸', '🏆'] },
+    { re: /\b(car|drive|driving|fast|speed|road|highway|fly|flying|wings|soar|angel|heaven)\b/i, list: ['🏎️', '💨', '🪽', '🕊️'] },
+    { re: /\b(rose|roses|flower|flowers|bloom|petal|garden|spring)\b/i, list: ['🌹', '🌸', '✨'] },
+    { re: /\b(ice|cold|freeze|frozen|snow|chill|winter)\b/i, list: ['❄️', '🧊', '✨'] },
+    { re: /\b(time|clock|hour|hours|wait|yesterday|tomorrow)\b/i, list: ['⏳', '🕰️'] },
+    { re: /\b(eyes|eye|look|smile|laugh|happy|joy)\b/i, list: ['👀', '😊', '✨'] },
+    { re: /\b(ghost|shadow|dark|monster|demon|devil)\b/i, list: ['👻', '🦇', '🖤'] }
+  ];
+  const AMBIENT_EMOJIS = ['✨', '🎵', '🦋', '💫', '🎧', '🌙', '🪩'];
+
+  function setEmojiFx(v) { _emojiFxEnabled = !!v; }
+
+  function _pickEmojiForWord(wordText) {
+    if (!wordText) return null;
+    const clean = String(wordText).replace(/[^a-zA-Z']/g, '');
+    if (clean.length < 3) return null;
+    for (let i = 0; i < LYRIC_EMOJI_RULES.length; i++) {
+      if (LYRIC_EMOJI_RULES[i].re.test(clean)) {
+        const l = LYRIC_EMOJI_RULES[i].list;
+        return l[Math.floor(Math.random() * l.length)];
+      }
+    }
+    _emojiWordCounter++;
+    if (_emojiWordCounter % 7 === 0) {
+      return AMBIENT_EMOJIS[Math.floor(Math.random() * AMBIENT_EMOJIS.length)];
+    }
+    return null;
+  }
+
+  function triggerWordFX(x, y, color, wordText = '') {
     const c = color || document.documentElement.style.getPropertyValue('--lyric-glow').trim() || '#ffffff';
+
+    if (_emojiFxEnabled && _emojiParticles.length < 10) {
+      const now = performance.now();
+      if (now - _lastEmojiAt > 360) {
+        const em = _pickEmojiForWord(wordText);
+        if (em) {
+          _lastEmojiAt = now;
+          _emojiParticles.push(new EmojiParticle(x, y, em, c));
+        }
+      }
+    }
 
     if (_fxMode === 'explosion') {
       for (let i = 0; i < 22; i++) {
@@ -2061,6 +2155,10 @@ const FxEngine = (() => {
       particles[i].update(); particles[i].draw();
       if (particles[i].dead) particles.splice(i, 1);
     }
+    for (let i = _emojiParticles.length - 1; i >= 0; i--) {
+      _emojiParticles[i].update(); _emojiParticles[i].draw();
+      if (_emojiParticles[i].dead) _emojiParticles.splice(i, 1);
+    }
   }
 
   function init(c) {
@@ -2073,7 +2171,7 @@ const FxEngine = (() => {
     });
   }
 
-  return { init, draw, triggerWordFX, setMode, setConstellationPts, setSpotlight, pulseReactor, setReactorMode, setNoLyricsMode, setNoLyricsStyle, set3DScene, setColorGradient, COLOR_GRADIENTS, getBeatEnergy: () => _beatEnergy, REACTOR_MODES };
+  return { init, draw, triggerWordFX, setEmojiFx, setMode, setConstellationPts, setSpotlight, pulseReactor, setReactorMode, setNoLyricsMode, setNoLyricsStyle, set3DScene, setColorGradient, COLOR_GRADIENTS, getBeatEnergy: () => _beatEnergy, REACTOR_MODES };
 })();
 
 /* ─────────────────────────────────────────────────────
@@ -2256,7 +2354,7 @@ class WordUniverse {
       this._beatTarget = 1 + (this.motion.punch || 0.05);
       const fxX = activeWord ? activeWord.x : this.W / 2;
       const fxY = activeWord ? activeWord.y : this.H / 2;
-      FxEngine.triggerWordFX(fxX, fxY);
+      FxEngine.triggerWordFX(fxX, fxY, null, activeWord ? activeWord.text : '');
       FxEngine.pulseReactor(0.75);
       CoronaEngine.pulse(0.65, fxX, fxY);
     }
@@ -3324,6 +3422,9 @@ const Visualizer = {
   },
   set3DScene(mode, seedStr = '') {
     FxEngine.set3DScene(mode, seedStr);
+  },
+  setEmojiFx(v) {
+    FxEngine.setEmojiFx(v);
   },
   setColorGradient(grad, fontColor = 'auto') {
     this._colorGradient = grad || 'auto';

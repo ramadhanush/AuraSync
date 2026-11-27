@@ -28,7 +28,8 @@ const S = {
     fontFamily:'auto',
     noLyricsStyle: 'auto',
     colorGradient: 'auto',
-    scene3D: 'auto'
+    scene3D: 'auto',
+    emojiFx: true
   }
 };
 
@@ -92,7 +93,8 @@ const D = {
   fontFamilySelect: document.getElementById('font-family-select'),
   noLyricsSelect: document.getElementById('no-lyrics-select'),
   gradientSelect: document.getElementById('gradient-select'),
-  scene3DSelect: document.getElementById('scene-3d-select')
+  scene3DSelect: document.getElementById('scene-3d-select'),
+  emojiFxToggle: document.getElementById('emoji-fx-toggle')
 };
 
 /* ═══ Helpers ══════════════════════════════════════════ */
@@ -151,7 +153,7 @@ function applyActiveVibe() {
 }
 
 function applySettings(reapplyVibe = false) {
-  const { wordSize, bgEnabled, showAll, singBar, keepControlsOpen, npStyle, perfMode, fontColor, fontFamily, noLyricsStyle, colorGradient, scene3D } = S.settings;
+  const { wordSize, bgEnabled, showAll, singBar, keepControlsOpen, npStyle, perfMode, fontColor, fontFamily, noLyricsStyle, colorGradient, scene3D, emojiFx } = S.settings;
   document.documentElement.style.setProperty('--lyric-text-color', fontColor || 'auto');
   document.documentElement.style.setProperty('--lyric-font-override', fontFamily || 'auto');
   if (fontFamily && fontFamily !== 'auto') {
@@ -161,6 +163,7 @@ function applySettings(reapplyVibe = false) {
   if (Visualizer.setNoLyricsStyle) Visualizer.setNoLyricsStyle(noLyricsStyle || 'auto', seedStr);
   if (Visualizer.setColorGradient) Visualizer.setColorGradient(colorGradient || 'auto', fontColor || 'auto');
   if (Visualizer.set3DScene) Visualizer.set3DScene(scene3D || 'auto', seedStr);
+  if (Visualizer.setEmojiFx) Visualizer.setEmojiFx(emojiFx !== false);
   Visualizer.setEnabled(bgEnabled);
   if (Visualizer.setPerfMode) Visualizer.setPerfMode(perfMode || 'auto');
   if (Visualizer.wordUniverse) {
@@ -202,6 +205,7 @@ function loadSettings() {
   if (D.noLyricsSelect) D.noLyricsSelect.value = S.settings.noLyricsStyle || 'auto';
   if (D.gradientSelect) D.gradientSelect.value = S.settings.colorGradient || 'auto';
   if (D.scene3DSelect) D.scene3DSelect.value = S.settings.scene3D || 'auto';
+  if (D.emojiFxToggle) D.emojiFxToggle.checked = S.settings.emojiFx !== false;
   const savedSync = localStorage.getItem('lv_sync');
   S.syncOffsetMs = savedSync !== null ? Number(savedSync) : 250;
   D.syncLabel.textContent = (S.syncOffsetMs > 0 ? '+' : '') + S.syncOffsetMs + 'ms';
@@ -666,6 +670,12 @@ function initSettings() {
   if (D.scene3DSelect) {
     D.scene3DSelect.addEventListener('change', ()=>{
       S.settings.scene3D = D.scene3DSelect.value;
+      applySettings(false); saveSettings();
+    });
+  }
+  if (D.emojiFxToggle) {
+    D.emojiFxToggle.addEventListener('change', ()=>{
+      S.settings.emojiFx = D.emojiFxToggle.checked;
       applySettings(false); saveSettings();
     });
   }
