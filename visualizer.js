@@ -2220,12 +2220,54 @@ const FxEngine = (() => {
     ctx.restore();
   }
 
+  let _activeChoreo = 'constellation';
+  function setChoreo(c) { _activeChoreo = c || 'constellation'; }
+
+  function _drawSphereGlobeAura(t) {
+    if (_noLyricsActive || _activeChoreo !== 'sphere_globe_3d') return;
+    const cols = _getActiveColors();
+    const cx = W * 0.5, cy = H * 0.49;
+    const R = Math.min(W, H) * (0.40 + _sKick * 0.018);
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const g = ctx.createRadialGradient(cx, cy, R * 0.1, cx, cy, R * 1.15);
+    g.addColorStop(0, cols.c1 + '1c');
+    g.addColorStop(0.65, cols.c2 + '12');
+    g.addColorStop(1, 'transparent');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, R * 1.15, 0, Math.PI * 2); ctx.fill();
+
+    // Subtle latitude & rotating meridian rings to frame the 3D sphere of words
+    ctx.strokeStyle = cols.c1;
+    ctx.lineWidth = 1.1;
+    for (let i = -2; i <= 2; i++) {
+      const lat = i * 0.38;
+      const rLat = R * Math.cos(lat);
+      const yLat = cy + R * Math.sin(lat);
+      ctx.globalAlpha = 0.11 + _sSnare * 0.07;
+      ctx.beginPath();
+      ctx.ellipse(cx, yLat, rLat * 1.18, rLat * 0.16, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 4; i++) {
+      const lon = t * 0.25 + (i * Math.PI / 4);
+      const rx = Math.max(4, Math.abs(Math.cos(lon)) * R * 1.18);
+      ctx.globalAlpha = 0.09 + _sHat * 0.08;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, R, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function draw() {
     _t++;
     ctx.clearRect(0, 0, W, H);
     _updateBeatBands();
     _drawAmbient(_t * 0.016);
     _draw3DScene(_t * 0.016);
+    _drawSphereGlobeAura(_t * 0.016);
     _drawReactor(_t * 0.016);
     _drawDancingShapes(_t * 0.016);
     _drawGlassDroplets(_t * 0.016);
@@ -2256,7 +2298,7 @@ const FxEngine = (() => {
     });
   }
 
-  return { init, draw, triggerWordFX, setEmojiFx, setMode, setConstellationPts, setSpotlight, pulseReactor, setReactorMode, setNoLyricsMode, setNoLyricsStyle, set3DScene, setVibeName, setColorGradient, COLOR_GRADIENTS, getBeatEnergy: () => _beatEnergy, REACTOR_MODES };
+  return { init, draw, triggerWordFX, setEmojiFx, setChoreo, setMode, setConstellationPts, setSpotlight, pulseReactor, setReactorMode, setNoLyricsMode, setNoLyricsStyle, set3DScene, setVibeName, setColorGradient, COLOR_GRADIENTS, getBeatEnergy: () => _beatEnergy, REACTOR_MODES };
 })();
 
 /* ─────────────────────────────────────────────────────
@@ -2597,13 +2639,13 @@ class WordObj {
 
   update(dist, t, W, H, beatScale, showAll, baseSize, motion, choreo, seed, paceFactor = 1, activeLineIdx = -1, activeVisualRow = 0, smoothAi = 0) {
     const sameLine = activeLineIdx >= 0 && this.lineIdx === activeLineIdx;
-    if (!sameLine && Math.abs(dist) > 20 && dist !== 0) {
+    if (!sameLine && Math.abs(dist) > 24 && dist !== 0) {
       this.alpha += (0 - this.alpha) * 0.12;
       return;
     }
 
     const tf = t * 0.016 * Math.min(1.4, Math.max(0.6, paceFactor));
-    let tx = W / 2, ty = H / 2, tSz = 0, tAlpha = 0, tBlur = 0, tGlow = 0, tRot = 0, tRotY = 0;
+    let tx = this.x, ty = this.y, tSz = this.sz || 0, tAlpha = 0, tBlur = 0, tGlow = 0, tRot = 0, tRotY = 0;
     let sk = motion.sk || 0.14;
     const sDist = this.idx - smoothAi;
 
@@ -2835,29 +2877,30 @@ class WordObj {
       }
     }
 
-    /* ── 14. 3D SPHERE GLOBE (Smoothly rotating 3D word globe) ─ */
+    /* ── 14. 3D SPHERE GLOBE (Full dense rotating 3D word globe) ─ */
     else if (choreo === 'sphere_globe_3d') {
-      if (Math.abs(sDist) <= 13) {
-        const R = Math.min(W, H) * 0.38;
-        const latBase = (((this.idx % 7) - 3) / 3.2) * 0.74;
-        const lat = latBase * Math.min(1, Math.abs(sDist) * 0.9);
-        const lon = sDist * 0.36;
+      if (Math.abs(sDist) <= 19) {
+        const R = Math.min(W, H) * 0.40;
+        const latBase = (((this.idx % 9) - 4) / 4.2) * 1.02;
+        const lat = latBase * Math.min(1, Math.abs(sDist) * 0.85);
+        const lon = sDist * 0.34;
         const x3 = R * Math.cos(lat) * Math.sin(lon);
         const y3 = R * Math.sin(lat);
         const z3 = R * Math.cos(lat) * Math.cos(lon);
         const fov = R * 2.8;
         const persp = fov / Math.max(80, fov - z3);
         const front = (z3 + R) / (2 * R);
-        tx = W * 0.5 + x3 * persp * 1.25;
+        const edgeFade = Math.max(0, 1 - Math.max(0, Math.abs(sDist) - 14) / 5);
+        tx = W * 0.5 + x3 * persp * 1.22;
         ty = H * 0.49 + y3 * persp;
         tRotY = Math.max(-72, Math.min(72, (lon * 180 / Math.PI) * 0.65));
         if (dist === 0) {
           tSz = baseSize * 0.96 * beatScale;
           tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; tRotY = 0; sk = 0.09;
         } else {
-          tSz = baseSize * (0.20 + front * 0.34) * persp;
-          tAlpha = Math.max(0.05, Math.pow(front, 1.4) * 0.78);
-          tBlur = front < 0.42 ? (0.42 - front) * 4.2 : 0;
+          tSz = baseSize * (0.18 + front * 0.34) * persp;
+          tAlpha = Math.pow(front, 1.35) * 0.82 * edgeFade;
+          tBlur = front < 0.42 ? (0.42 - front) * 4.0 : 0;
           tGlow = front > 0.72 ? 0.25 : 0;
           tRot = 0;
           sk = 0.08;
@@ -2867,22 +2910,23 @@ class WordObj {
 
     /* ── 15. 3D HELIX SPIRAL (Smooth continuous 3D DNA ribbon) ─ */
     else if (choreo === 'helix_spiral_3d') {
-      if (Math.abs(sDist) <= 10) {
-        const ang = sDist * 0.56;
+      if (Math.abs(sDist) <= 13) {
+        const ang = sDist * 0.55;
         const Rx = W * 0.28, Rz = 260;
         const x3 = Math.sin(ang) * Rx;
         const z3 = Math.cos(ang) * Rz;
         const persp = 720 / Math.max(140, 720 - z3);
         const front = (z3 + Rz) / (2 * Rz);
+        const edgeFade = Math.max(0, 1 - Math.max(0, Math.abs(sDist) - 9) / 4);
         tx = W * 0.5 + x3 * persp;
-        ty = H * 0.50 + sDist * H * 0.052;
+        ty = H * 0.50 + sDist * H * 0.056;
         tRotY = Math.max(-68, Math.min(68, Math.sin(ang) * 46));
         if (dist === 0) {
           tSz = baseSize * 0.94 * beatScale;
           tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; tRotY = 0; sk = 0.09;
         } else {
           tSz = baseSize * (0.20 + front * 0.30) * persp;
-          tAlpha = Math.max(0.06, Math.pow(front, 1.3) * 0.76);
+          tAlpha = Math.pow(front, 1.3) * 0.78 * edgeFade;
           tBlur = front < 0.45 ? (0.45 - front) * 3.5 : 0;
           tGlow = front > 0.72 ? 0.22 : 0;
           tRot = 0;
@@ -2893,13 +2937,14 @@ class WordObj {
 
     /* ── 16. 3D CAROUSEL RING (Smooth 3D stage turntable) ────── */
     else if (choreo === 'carousel_ring_3d') {
-      if (Math.abs(sDist) <= 9) {
-        const ang = sDist * 0.54;
+      if (Math.abs(sDist) <= 12) {
+        const ang = sDist * 0.52;
         const Rx = W * 0.36, Rz = 280;
         const x3 = Math.sin(ang) * Rx;
         const z3 = Math.cos(ang) * Rz;
         const persp = 720 / Math.max(140, 720 - z3);
         const front = (z3 + Rz) / (2 * Rz);
+        const edgeFade = Math.max(0, 1 - Math.max(0, Math.abs(sDist) - 8) / 4);
         tx = W * 0.5 + x3 * persp;
         ty = H * 0.50 - z3 * 0.26 + Math.sin(ang) * H * 0.05;
         tRotY = Math.max(-68, Math.min(68, Math.sin(ang) * 46));
@@ -2908,7 +2953,7 @@ class WordObj {
           tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; tRotY = 0; sk = 0.09;
         } else {
           tSz = baseSize * (0.22 + front * 0.30) * persp;
-          tAlpha = Math.max(0.06, Math.pow(front, 1.3) * 0.76);
+          tAlpha = Math.pow(front, 1.3) * 0.78 * edgeFade;
           tBlur = front < 0.45 ? (0.45 - front) * 3.2 : 0;
           tGlow = front > 0.72 ? 0.22 : 0;
           tRot = 0;
@@ -2990,6 +3035,13 @@ class WordObj {
     }
 
     this._z = dist === 0 ? 100 : (Math.abs(dist) === 1 ? 50 : Math.max(1, 30 - Math.abs(dist)));
+
+    // Snap newly entering invisible words directly to their entry border/3D position so they never fly in from center
+    if (this.alpha < 0.015 && tAlpha > 0.015) {
+      this.x = tx;
+      this.y = ty;
+      if (tSz > 0) this.sz = tSz;
+    }
 
     // Finished words (dist < 0) ALWAYS use smooth exponential easing so they glide out cleanly without bouncing/jumping
     const scaledSk = Math.min(0.28, sk * paceFactor);
@@ -4331,6 +4383,7 @@ const Visualizer = {
 
     BgEngine.applyVibe(vibeName, effectivePalette);
     FxEngine.setMode(v.fx);
+    FxEngine.setChoreo(choreo);
     FxEngine.setVibeName(vibeName);
     FxEngine.setReactorMode(reactor);
     document.documentElement.style.setProperty('--lyric-font', v.motion?.font || "'Space Grotesk', sans-serif");
@@ -4377,6 +4430,7 @@ const Visualizer = {
 
     BgEngine.setAnim(bgAnim);
     FxEngine.setMode(fxMode);
+    FxEngine.setChoreo(choreo);
     if (this.wordUniverse) {
       this.wordUniverse.setConfig({
         motion: v.motion,
