@@ -3433,7 +3433,7 @@ const ThreeEngine = (() => {
     });
   }
   // Terrain pools
-  let _terrainGeo, _terrainSolid, _terrainWire;
+  let _terrainGeo, _terrainSolid, _terrainWire, _terrainScroll = 0, _terrainKick = 0, _terrainSnare = 0;
   // Tunnel pools
   const _tunnelRings = [];
   let _tunnelStars;
@@ -4331,15 +4331,17 @@ const ThreeEngine = (() => {
     } else if (mode === 'wireframe_terrain') {
       camera.position.set(0, 1.0, 9.2);
       camera.lookAt(0, -1.4, -12);
+      _terrainKick  += (kick  - _terrainKick)  * 0.08;
+      _terrainSnare += (snare - _terrainSnare) * 0.08;
+      _terrainScroll += 0.028 + _terrainSnare * 0.024;
       _terrainWire.material.color.setHex(c1);
-      _terrainWire.material.opacity = (0.35 + kick * 0.32) * lumScale;
+      _terrainWire.material.opacity = (0.34 + _terrainKick * 0.24) * lumScale;
       const pos = _terrainGeo.attributes.position;
-      const scroll = t * (1.8 + snare * 1.5);
       for (let i = 0; i < pos.count; i++) {
         const x = pos.getX(i), z = pos.getZ(i);
         const valley = 0.35 + Math.pow(Math.min(1, Math.abs(x) / 14), 1.35) * 1.35;
-        const h = (Math.sin(x * 0.28 + t * 0.8) * Math.cos((z - scroll) * 0.25) * (1.2 + kick * 1.3)
-                 + Math.sin(x * 0.55 - t * 1.2) * (0.45 + snare * 0.5)) * valley;
+        const h = (Math.sin(x * 0.26 + t * 0.45) * Math.cos((z - _terrainScroll) * 0.22) * (1.05 + _terrainKick * 0.45)
+                 + Math.sin(x * 0.48 - t * 0.65) * (0.38 + _terrainSnare * 0.22)) * valley;
         pos.setY(i, h);
       }
       pos.needsUpdate = true;
