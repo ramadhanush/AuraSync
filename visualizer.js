@@ -39,6 +39,7 @@ const CHOREO_LABELS = {
   wave_ribbon:       'Wave Ribbon',
   rain_drop:         'Raindrop Drift',
   orbital_vortex:    'Orbital Vortex',
+  '3d_depth_stage':  '3D Depth Stage',
   spotlight_stage:   'Stage Spotlight',
   bloom_float:       'Lantern Bloom',
   typewriter_glitch: 'Glitch Pulse'
@@ -647,14 +648,18 @@ const FxEngine = (() => {
   let _noLyricsBpm = 105;
   let _noLyricsStyle = 'auto';
   let _noLyricsSeed = 1;
+  let _scene3D = 'auto';
+  let _scene3DSeed = 1;
   let _colorGradient = 'auto';
   let _fontColorOverride = 'auto';
   let _lastSub = 0, _lastKick = 0, _lastSnare = 0, _lastHat = 0;
   let _subE = 0, _kickE = 0, _snareE = 0, _hatE = 0;
   let _sSub = 0, _sKick = 0, _sSnare = 0, _sHat = 0;
-  let _nlOrbitAngle = 0, _nlGridScroll = 0;
+  let _nlOrbitAngle = 0, _nlGridScroll = 0, _terrainZ = 0, _tunnelRoll = 0, _polyRx = 0.4, _polyRy = 0.2;
   let _nlStars = [], _nlTrailStars = [], _nlMeteors = [], _nlElements = [], _nlRipples = [], _nlStreaks = [];
+  let _3dTunnelRings = [], _3dTunnelStars = [], _3dRingPts = [], _3dMonoliths = [];
 
+  const SCENE_3D_MODES = ['wireframe_terrain', 'star_tunnel', 'kinetic_polyhedron', 'aurora_ribbons_3d'];
   const NO_LYRICS_MODES = ['starlight_trails', 'fluid_aurora', 'orbital_cosmos', 'prism_swarm', 'cyber_horizon', 'nebula_ripples'];
   const COLOR_GRADIENTS = {
     aurora:    { c1: '#22d3ee', c2: '#34d399', c3: '#a855f7', sky: ['#020814', '#061626', '#01040a'] },
@@ -677,6 +682,11 @@ const FxEngine = (() => {
     if (seedStr) _noLyricsSeed = hashSeed(seedStr);
   }
 
+  function set3DScene(mode, seedStr = '') {
+    _scene3D = mode || 'auto';
+    if (seedStr) _scene3DSeed = hashSeed(seedStr + '_3d');
+  }
+
   function setColorGradient(grad, fontColor = 'auto') {
     _colorGradient = grad || 'auto';
     _fontColorOverride = fontColor || 'auto';
@@ -696,6 +706,345 @@ const FxEngine = (() => {
       c3: hasFc ? a1 : a3,
       sky: ['#020510', '#070e22', '#010207']
     };
+  }
+
+  function _updateBeatBands() {
+    const now = performance.now();
+    const beatMs = 60000 / Math.max(55, Math.min(180, _noLyricsBpm));
+
+    if (now - _lastSub >= beatMs * 2) {
+      _lastSub = now;
+      _subE = 1.0;
+    }
+    if (now - _lastKick >= beatMs) {
+      _lastKick = now;
+      _kickE = 1.0;
+      if (_noLyricsActive) {
+        pulseReactor(0.62);
+        const cols = _getActiveColors();
+        _nlRipples.push({ r: Math.min(W, H) * 0.05, vr: 3.4, lw: 4.5, alpha: 0.72, col: cols.c1 });
+      }
+    }
+    if (now - _lastSnare >= beatMs * 0.5) {
+      _lastSnare = now;
+      if ((Math.floor(now / (beatMs * 0.5)) % 2) === 1) {
+        _snareE = 0.88;
+        if (_noLyricsActive) {
+          pulseReactor(0.32);
+          const cols = _getActiveColors();
+          _nlRipples.push({ r: Math.min(W, H) * 0.04, vr: 2.6, lw: 3.0, alpha: 0.55, col: cols.c2 });
+          if (_nlMeteors.length < 6) {
+            const fromLeft = Math.random() > 0.5;
+            _nlMeteors.push({
+              x: fromLeft ? Math.random() * W * 0.45 : W * (0.55 + Math.random() * 0.45),
+              y: Math.random() * H * 0.35,
+              vx: (fromLeft ? 1 : -1) * (8 + Math.random() * 6),
+              vy: 3.5 + Math.random() * 4,
+              len: 10 + Math.random() * 8,
+              life: 1.0,
+              col: Math.random() > 0.5 ? cols.c1 : cols.c3
+            });
+          }
+        }
+      }
+    }
+    if (now - _lastHat >= beatMs * 0.25) {
+      _lastHat = now;
+      _hatE = 0.68;
+    }
+
+    _subE   *= 0.94;
+    _kickE  *= 0.90;
+    _snareE *= 0.87;
+    _hatE   *= 0.82;
+
+    _sSub   += (_subE   - _sSub)   * 0.10;
+    _sKick  += (_kickE  - _sKick)  * 0.14;
+    _sSnare += (_snareE - _sSnare) * 0.16;
+    _sHat   += (_hatE   - _sHat)   * 0.18;
+  }
+
+  function _ensure3DPools() {
+    if (_3dTunnelRings.length) return;
+    for (let i = 0; i < 22; i++) {
+      _3dTunnelRings.push({ z: 0.6 + (i / 22) * 13.4, sides: i % 2 === 0 ? 8 : 6, rot: i * 0.18, colorIdx: i % 3 });
+    }
+    for (let i = 0; i < 64; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 0.35 + Math.random() * 1.1;
+      _3dTunnelStars.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, z: 0.4 + Math.random() * 13.6, colorIdx: i % 3 });
+    }
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      _3dRingPts.push({ a, r: 1.75 + (i % 3) * 0.22, yOff: ((i % 5) - 2) * 0.06, colorIdx: i % 3 });
+    }
+    for (let i = 0; i < 10; i++) {
+      _3dMonoliths.push({
+        x: (i % 2 === 0 ? -1 : 1) * (1.2 + (i % 5) * 0.65),
+        y: ((i % 3) - 1) * 0.55,
+        z: 1.5 + i * 1.15,
+        w: 0.26 + (i % 3) * 0.08,
+        h: 0.85 + (i % 4) * 0.28,
+        phase: i * 0.9,
+        colorIdx: i % 3
+      });
+    }
+  }
+
+  function _draw3DWireframeTerrain(t, cols, lowEnd, alphaScale) {
+    const colsN = lowEnd ? 12 : 18;
+    const rowsN = lowEnd ? 10 : 14;
+    const fov = Math.min(W, H) * 0.85;
+    const cx = W * 0.5, cy = H * 0.48;
+    _terrainZ = (_terrainZ + 0.035 + _sSnare * 0.055) % 1.0;
+
+    const pts = [];
+    for (let r = 0; r < rowsN; r++) {
+      const row = [];
+      const z = 1.6 + (r + (1 - _terrainZ)) * 0.72;
+      for (let c = 0; c < colsN; c++) {
+        const nx = (c / (colsN - 1) - 0.5) * 2.0; // -1..1
+        const gx = nx * 5.2;
+        const valley = 0.35 + Math.pow(Math.abs(nx), 1.3) * 0.95; // keeps center clean for lyrics
+        const wave = Math.sin(gx * 0.85 + t * 1.1) * Math.cos((r - _terrainZ) * 0.55) * (0.48 + _sKick * 0.55)
+                   + Math.sin(gx * 1.6 - t * 1.6) * (0.18 + _sSnare * 0.25);
+        const gy = 1.45 - wave * valley;
+        const sc = fov / z;
+        row.push({ sx: cx + gx * sc, sy: cy + gy * sc, z, h: wave * valley });
+      }
+      pts.push(row);
+    }
+
+    ctx.lineCap = 'round';
+    for (let r = 0; r < rowsN; r++) {
+      const depthFade = Math.max(0.05, 1 - r / rowsN);
+      ctx.strokeStyle = r % 3 === 0 ? cols.c1 : (r % 3 === 1 ? cols.c2 : cols.c3);
+      ctx.lineWidth = (1.1 + depthFade * 1.4 + _sKick * 0.6);
+      ctx.globalAlpha = depthFade * (0.34 + _sKick * 0.28) * alphaScale;
+      ctx.beginPath();
+      for (let c = 0; c < colsN; c++) {
+        const p = pts[r][c];
+        c === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy);
+      }
+      ctx.stroke();
+    }
+    for (let c = 0; c < colsN; c++) {
+      ctx.strokeStyle = c % 2 === 0 ? cols.c1 : cols.c2;
+      ctx.lineWidth = 1.1;
+      ctx.globalAlpha = (0.18 + _sSnare * 0.22) * alphaScale;
+      ctx.beginPath();
+      for (let r = 0; r < rowsN; r++) {
+        const p = pts[r][c];
+        r === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy);
+      }
+      ctx.stroke();
+    }
+    if (!lowEnd) {
+      ctx.fillStyle = '#ffffff';
+      for (let r = 1; r < rowsN - 1; r += 2) {
+        for (let c = 1; c < colsN - 1; c += 2) {
+          const p = pts[r][c];
+          if (p.h > 0.28) {
+            ctx.globalAlpha = (0.25 + _sHat * 0.55) * (1 - r / rowsN) * alphaScale;
+            ctx.beginPath(); ctx.arc(p.sx, p.sy, 1.8 + _sHat * 2.2, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      }
+    }
+  }
+
+  function _draw3DStarTunnel(t, cols, lowEnd, alphaScale) {
+    const cx = W * 0.5 + Math.sin(t * 0.45) * (W * 0.045 * (0.5 + _sSub));
+    const cy = H * 0.5 + Math.cos(t * 0.35) * (H * 0.035 * (0.5 + _sSub));
+    const fov = Math.min(W, H) * 0.55;
+    const palette = [cols.c1, cols.c2, cols.c3];
+    const speed = 0.055 + _sKick * 0.14 + _sSub * 0.04;
+    _tunnelRoll += 0.004 + _sSnare * 0.015;
+
+    const ringCount = lowEnd ? 12 : _3dTunnelRings.length;
+    for (let i = 0; i < ringCount; i++) {
+      const rg = _3dTunnelRings[i];
+      rg.z -= speed;
+      if (rg.z < 0.5) rg.z += 13.5;
+      const sc = fov / rg.z;
+      const rad = sc * (1.2 + _sKick * 0.22);
+      const fade = Math.max(0, Math.min(1, (14 - rg.z) / 11)) * Math.min(1, rg.z * 0.9);
+      ctx.strokeStyle = palette[rg.colorIdx];
+      ctx.lineWidth = Math.max(1.0, (3.2 / rg.z) * (1 + _sSnare * 0.6));
+      ctx.globalAlpha = fade * (0.38 + _sKick * 0.35) * alphaScale;
+      ctx.beginPath();
+      for (let s = 0; s <= rg.sides; s++) {
+        const a = (s / rg.sides) * Math.PI * 2 + rg.rot + _tunnelRoll;
+        const px = cx + Math.cos(a) * rad;
+        const py = cy + Math.sin(a) * rad;
+        s === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    const starCount = lowEnd ? 32 : _3dTunnelStars.length;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < starCount; i++) {
+      const st = _3dTunnelStars[i];
+      const prevZ = st.z;
+      st.z -= speed * 1.45;
+      if (st.z < 0.35) st.z += 13.6;
+      const s1 = fov / prevZ, s2 = fov / st.z;
+      const x1 = cx + st.x * s1, y1 = cy + st.y * s1;
+      const x2 = cx + st.x * s2, y2 = cy + st.y * s2;
+      const fade = Math.max(0, Math.min(1, (14 - st.z) / 10));
+      ctx.strokeStyle = palette[st.colorIdx];
+      ctx.lineWidth = Math.max(1, 2.2 / st.z + _sHat * 1.2);
+      ctx.globalAlpha = fade * (0.35 + _sHat * 0.55) * alphaScale;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    }
+  }
+
+  function _draw3DPolyhedron(t, cols, lowEnd, alphaScale) {
+    const cx = W * 0.5, cy = H * 0.49;
+    const fov = Math.min(W, H) * 0.58;
+    const scale = 1.0 + _sSub * 0.16 + _sKick * 0.22;
+    _polyRx += 0.006 + _sSnare * 0.014;
+    _polyRy += 0.009 + _sKick * 0.012;
+
+    const phi = (1 + Math.sqrt(5)) / 2;
+    const rawV = [
+      [-1,  phi, 0], [ 1,  phi, 0], [-1, -phi, 0], [ 1, -phi, 0],
+      [ 0, -1,  phi], [ 0,  1,  phi], [ 0, -1, -phi], [ 0,  1, -phi],
+      [ phi, 0, -1], [ phi, 0,  1], [-phi, 0, -1], [-phi, 0,  1]
+    ];
+    const edges = [
+      [0,11],[0,5],[0,1],[0,7],[0,10], [1,5],[5,11],[11,10],[10,7],[7,1],
+      [3,9],[3,4],[3,2],[3,6],[3,8],    [4,9],[2,4],[6,2],[8,6],[9,8],
+      [1,9],[5,4],[11,2],[10,6],[7,8],  [9,5],[4,11],[2,10],[6,7],[8,1]
+    ];
+
+    const cosX = Math.cos(_polyRx), sinX = Math.sin(_polyRx);
+    const cosY = Math.cos(_polyRy), sinY = Math.sin(_polyRy);
+    const proj = rawV.map(([vx, vy, vz]) => {
+      const x1 = vx * cosY - vz * sinY;
+      const z1 = vx * sinY + vz * cosY;
+      const y2 = vy * cosX - z1 * sinX;
+      const z2 = vy * sinX + z1 * cosX;
+      const zCam = 4.6 + z2;
+      const p = fov / zCam;
+      return { sx: cx + x1 * scale * p * 0.58, sy: cy + y2 * scale * p * 0.58, z: zCam };
+    });
+
+    // Inner core glow
+    const coreG = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.min(W, H) * (0.22 + _sKick * 0.08));
+    coreG.addColorStop(0, cols.c1 + '44');
+    coreG.addColorStop(0.55, cols.c2 + '18');
+    coreG.addColorStop(1, 'transparent');
+    ctx.fillStyle = coreG;
+    ctx.globalAlpha = (0.55 + _sSub * 0.35) * alphaScale;
+    ctx.fillRect(0, 0, W, H);
+
+    // Wireframe edges
+    ctx.lineCap = 'round';
+    edges.forEach(([a, b], idx) => {
+      const pa = proj[a], pb = proj[b];
+      ctx.strokeStyle = idx % 3 === 0 ? cols.c1 : (idx % 3 === 1 ? cols.c2 : cols.c3);
+      ctx.lineWidth = 2.0 + _sKick * 2.2;
+      ctx.globalAlpha = (0.36 + _sSnare * 0.42) * alphaScale;
+      ctx.beginPath(); ctx.moveTo(pa.sx, pa.sy); ctx.lineTo(pb.sx, pb.sy); ctx.stroke();
+    });
+
+    // Glowing vertices
+    proj.forEach((p, idx) => {
+      ctx.fillStyle = idx % 2 === 0 ? '#ffffff' : cols.c1;
+      ctx.globalAlpha = (0.55 + _sKick * 0.4) * alphaScale;
+      ctx.beginPath(); ctx.arc(p.sx, p.sy, 3.2 + _sKick * 3.5, 0, Math.PI * 2); ctx.fill();
+    });
+
+    // Orbiting 3D Saturn particle ring (Hi-Hat)
+    const palette = [cols.c1, cols.c2, cols.c3];
+    const step = lowEnd ? 2 : 1;
+    for (let i = 0; i < _3dRingPts.length; i += step) {
+      const rp = _3dRingPts[i];
+      const ang = rp.a + t * 0.65;
+      const rx = Math.cos(ang) * rp.r * (1 + _sHat * 0.08);
+      const rz = Math.sin(ang) * rp.r * (1 + _sHat * 0.08);
+      const ry = rp.yOff + Math.sin(ang * 2 + t) * 0.12;
+      // Tilt ring 22 deg
+      const yT = ry * 0.92 - rz * 0.38;
+      const zT = ry * 0.38 + rz * 0.92 + 4.6;
+      const p = fov / zT;
+      const sx = cx + rx * p * 0.65, sy = cy + yT * p * 0.65;
+      ctx.fillStyle = palette[rp.colorIdx];
+      ctx.globalAlpha = (0.32 + _sHat * 0.55) * alphaScale;
+      ctx.beginPath(); ctx.arc(sx, sy, 2.0 + _sHat * 2.8, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function _draw3DAuroraRibbons(t, cols, lowEnd, alphaScale) {
+    const cx = W * 0.5, cy = H * 0.5;
+    const fov = Math.min(W, H) * 0.72;
+    const palette = [cols.c1, cols.c2, cols.c3];
+
+    // Twisting 3D helical ribbons
+    const segs = lowEnd ? 26 : 44;
+    for (let r = 0; r < 2; r++) {
+      ctx.strokeStyle = r === 0 ? cols.c1 : cols.c2;
+      ctx.lineWidth = 3.2 + _sSub * 3.0 + _sKick * 2.0;
+      ctx.globalAlpha = (0.34 + _sSnare * 0.34) * alphaScale;
+      ctx.beginPath();
+      for (let i = 0; i <= segs; i++) {
+        const u = i / segs;
+        const z = 1.6 + u * 8.5;
+        const ang = u * Math.PI * 3.5 + t * (1.1 + r * 0.35) + r * Math.PI;
+        const rad = 1.45 + Math.sin(u * Math.PI + t) * (0.35 + _sSub * 0.35);
+        const x = Math.cos(ang) * rad;
+        const y = Math.sin(ang) * rad * 0.45 + (u - 0.5) * 0.8;
+        const p = fov / z;
+        const sx = cx + x * p, sy = cy + y * p;
+        i === 0 ? ctx.moveTo(sx, sy) : ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+    }
+
+    // Floating 3D glass/neon monoliths sorted back-to-front
+    const sorted = _3dMonoliths.map((m) => {
+      const z = ((m.z - t * (0.6 + _sSnare * 0.5)) % 11.5 + 11.5) % 11.5 + 1.2;
+      return { ...m, curZ: z };
+    }).sort((a, b) => b.curZ - a.curZ);
+
+    sorted.forEach((m) => {
+      const p = fov / m.curZ;
+      const sx = cx + m.x * p;
+      const sy = cy + (m.y + Math.sin(t * 0.9 + m.phase) * 0.14) * p;
+      const rw = m.w * p;
+      const rh = m.h * p * (1 + _sKick * 0.18);
+      const fade = Math.max(0, Math.min(1, (12 - m.curZ) / 9));
+      const col = palette[m.colorIdx];
+      ctx.fillStyle = col + '22';
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.5 + _sHat * 1.2;
+      ctx.globalAlpha = fade * (0.32 + _sKick * 0.35) * alphaScale;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(sx - rw * 0.5, sy - rh * 0.5, rw, rh, 6) : ctx.rect(sx - rw * 0.5, sy - rh * 0.5, rw, rh);
+      ctx.fill();
+      ctx.stroke();
+    });
+  }
+
+  function _draw3DScene(t) {
+    if (_scene3D === 'off') return;
+    _ensure3DPools();
+    const mode = (_scene3D && _scene3D !== 'auto')
+      ? _scene3D
+      : SCENE_3D_MODES[_scene3DSeed % SCENE_3D_MODES.length];
+    const cols = _getActiveColors();
+    const lowEnd = !!window.__LV_LOW_END;
+    const alphaScale = _noLyricsActive ? 0.95 : 0.56;
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    if (mode === 'star_tunnel')            _draw3DStarTunnel(t, cols, lowEnd, alphaScale);
+    else if (mode === 'kinetic_polyhedron') _draw3DPolyhedron(t, cols, lowEnd, alphaScale);
+    else if (mode === 'aurora_ribbons_3d')  _draw3DAuroraRibbons(t, cols, lowEnd, alphaScale);
+    else                                    _draw3DWireframeTerrain(t, cols, lowEnd, alphaScale);
+    ctx.restore();
   }
 
   function _ensureNoLyricsPools() {
@@ -1154,56 +1503,6 @@ const FxEngine = (() => {
   function _drawDancingShapes(t) {
     if (!_noLyricsActive) return;
     _ensureNoLyricsPools();
-    const now = performance.now();
-    const beatMs = 60000 / Math.max(55, Math.min(180, _noLyricsBpm));
-
-    // 4 independent beat bands: Sub-Bass (bar swell), Kick (beat), Snare (2 & 4), Hi-Hat (8th/16th)
-    if (now - _lastSub >= beatMs * 2) {
-      _lastSub = now;
-      _subE = 1.0;
-    }
-    if (now - _lastKick >= beatMs) {
-      _lastKick = now;
-      _kickE = 1.0;
-      pulseReactor(0.62);
-      const cols = _getActiveColors();
-      _nlRipples.push({ r: Math.min(W, H) * 0.05, vr: 3.4, lw: 4.5, alpha: 0.72, col: cols.c1 });
-    }
-    if (now - _lastSnare >= beatMs * 0.5) {
-      _lastSnare = now;
-      if ((Math.floor(now / (beatMs * 0.5)) % 2) === 1) {
-        _snareE = 0.88;
-        pulseReactor(0.32);
-        const cols = _getActiveColors();
-        _nlRipples.push({ r: Math.min(W, H) * 0.04, vr: 2.6, lw: 3.0, alpha: 0.55, col: cols.c2 });
-        if (_nlMeteors.length < 6) {
-          const fromLeft = Math.random() > 0.5;
-          _nlMeteors.push({
-            x: fromLeft ? Math.random() * W * 0.45 : W * (0.55 + Math.random() * 0.45),
-            y: Math.random() * H * 0.35,
-            vx: (fromLeft ? 1 : -1) * (8 + Math.random() * 6),
-            vy: 3.5 + Math.random() * 4,
-            len: 10 + Math.random() * 8,
-            life: 1.0,
-            col: Math.random() > 0.5 ? cols.c1 : cols.c3
-          });
-        }
-      }
-    }
-    if (now - _lastHat >= beatMs * 0.25) {
-      _lastHat = now;
-      _hatE = 0.68;
-    }
-
-    _subE   *= 0.94;
-    _kickE  *= 0.90;
-    _snareE *= 0.87;
-    _hatE   *= 0.82;
-
-    _sSub   += (_subE   - _sSub)   * 0.10;
-    _sKick  += (_kickE  - _sKick)  * 0.14;
-    _sSnare += (_snareE - _sSnare) * 0.16;
-    _sHat   += (_hatE   - _sHat)   * 0.18;
 
     const cols = _getActiveColors();
     const lowEnd = !!window.__LV_LOW_END;
@@ -1566,7 +1865,9 @@ const FxEngine = (() => {
   function draw() {
     _t++;
     ctx.clearRect(0, 0, W, H);
+    _updateBeatBands();
     _drawAmbient(_t * 0.016);
+    _draw3DScene(_t * 0.016);
     _drawReactor(_t * 0.016);
     _drawDancingShapes(_t * 0.016);
     _drawSpotlight();
@@ -1592,7 +1893,7 @@ const FxEngine = (() => {
     });
   }
 
-  return { init, draw, triggerWordFX, setMode, setConstellationPts, setSpotlight, pulseReactor, setReactorMode, setNoLyricsMode, setNoLyricsStyle, setColorGradient, COLOR_GRADIENTS, getBeatEnergy: () => _beatEnergy, REACTOR_MODES };
+  return { init, draw, triggerWordFX, setMode, setConstellationPts, setSpotlight, pulseReactor, setReactorMode, setNoLyricsMode, setNoLyricsStyle, set3DScene, setColorGradient, COLOR_GRADIENTS, getBeatEnergy: () => _beatEnergy, REACTOR_MODES };
 })();
 
 /* ─────────────────────────────────────────────────────
@@ -2131,6 +2432,27 @@ class WordObj {
       }
     }
 
+    /* ── 13. 3D DEPTH STAGE (Perspective Z-depth stage) ───── */
+    else if (choreo === '3d_depth_stage') {
+      if (dist >= -4 && dist <= 5) {
+        const absD = Math.abs(dist);
+        const persp = 1 / (1 + absD * 0.36);
+        tx = W * 0.5 + dist * (W * 0.115 * persp) + Math.sin(dist * 0.7) * (W * 0.025);
+        ty = H * 0.50 + dist * (H * 0.055 * persp) - (1 - persp) * (H * 0.06);
+        if (dist === 0) {
+          tSz = baseSize * 0.86;
+          tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.12;
+        } else {
+          tSz = baseSize * (0.68 * persp);
+          tAlpha = Math.max(0.14, 0.82 * persp);
+          tBlur = absD > 2 ? Math.min(3, (absD - 2) * 1.1) : 0;
+          tGlow = dist < 0 ? 0.25 : 0.1;
+          tRot = dist * 2.4;
+          sk = 0.09;
+        }
+      }
+    }
+
     /* ── 11. POETIC STACK (Left-aligned living book page) ─── */
     else if (choreo === 'typewriter_stack') {
       if (dist >= -5 && dist <= 2) {
@@ -2195,7 +2517,7 @@ class WordObj {
 
     // Center safe-zone repulsion ONLY for far upcoming ambient words (dist >= 2)
     // so active/exiting words (dist <= 1) never jump abruptly after leaving center
-    if (dist >= 2 && !sameLine && choreo !== 'ig_story' && choreo !== 'karaoke_sweep' && choreo !== 'wave_ribbon' && choreo !== 'horizon_glide' && choreo !== 'typewriter_stack') {
+    if (dist >= 2 && !sameLine && choreo !== 'ig_story' && choreo !== 'karaoke_sweep' && choreo !== 'wave_ribbon' && choreo !== 'horizon_glide' && choreo !== 'typewriter_stack' && choreo !== '3d_depth_stage') {
       const dxC = tx - W * 0.5;
       const dyC = ty - H * 0.5;
       if (Math.abs(dxC) < W * 0.22 && Math.abs(dyC) < H * 0.14) {
@@ -2419,6 +2741,9 @@ const Visualizer = {
   _fontColorOverride: 'auto',
   setNoLyricsStyle(style, seedStr = '') {
     FxEngine.setNoLyricsStyle(style, seedStr);
+  },
+  set3DScene(mode, seedStr = '') {
+    FxEngine.set3DScene(mode, seedStr);
   },
   setColorGradient(grad, fontColor = 'auto') {
     this._colorGradient = grad || 'auto';
