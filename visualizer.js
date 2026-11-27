@@ -3016,8 +3016,8 @@ const ThreeEngine = (() => {
   // Galaxy pools
   let _galaxySpiral, _galaxyPlanet, _galaxyRing, _galaxyMoon, _galaxyGlow;
   // Horizon pools
-  let _horizonSkyMat, _horizonSun, _horizonSunHalo, _horizonOceanGeo;
-  const _horizonClouds = [];
+  let _horizonSkyMat, _horizonSun, _horizonSunHalo, _horizonOceanMat;
+  const _horizonClouds = [], _horizonBoats = [], _horizonDolphins = [];
   // Crystal pools
   let _crystalOuter, _crystalWire, _crystalInner, _crystalRing;
 
@@ -3032,22 +3032,22 @@ const ThreeEngine = (() => {
 
   function _makeMoonTex() {
     return _makeCanvasTex(512, 256, (cx, w, h) => {
-      cx.fillStyle = '#b9c2cf';
+      cx.fillStyle = '#dde5f0';
       cx.fillRect(0, 0, w, h);
       // Dark lunar maria patches
-      for (let i = 0; i < 28; i++) {
-        const x = Math.random() * w, y = Math.random() * h, r = 24 + Math.random() * 68;
+      for (let i = 0; i < 32; i++) {
+        const x = Math.random() * w, y = Math.random() * h, r = 24 + Math.random() * 72;
         const g = cx.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, 'rgba(62,70,84,0.55)');
-        g.addColorStop(1, 'rgba(62,70,84,0)');
+        g.addColorStop(0, 'rgba(72,84,104,0.68)');
+        g.addColorStop(1, 'rgba(72,84,104,0)');
         cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, r, 0, Math.PI * 2); cx.fill();
       }
-      // Layered craters with bright rim & dark shadow
-      for (let i = 0; i < 180; i++) {
-        const x = Math.random() * w, y = Math.random() * h, r = 2 + Math.random() * 14;
-        cx.fillStyle = 'rgba(235,242,250,0.28)';
-        cx.beginPath(); cx.arc(x - r * 0.14, y - r * 0.14, r * 1.05, 0, Math.PI * 2); cx.fill();
-        cx.fillStyle = 'rgba(42,48,58,0.45)';
+      // Crisp layered craters with bright sunlit rim & inner shadow
+      for (let i = 0; i < 220; i++) {
+        const x = Math.random() * w, y = Math.random() * h, r = 2 + Math.random() * 15;
+        cx.fillStyle = 'rgba(255,255,255,0.42)';
+        cx.beginPath(); cx.arc(x - r * 0.16, y - r * 0.16, r * 1.08, 0, Math.PI * 2); cx.fill();
+        cx.fillStyle = 'rgba(38,46,60,0.56)';
         cx.beginPath(); cx.arc(x, y, r * 0.85, 0, Math.PI * 2); cx.fill();
       }
     });
@@ -3197,19 +3197,19 @@ const ThreeEngine = (() => {
     const glowTex = _makeGlowTex();
     const cloudTex = _makeCloudTex();
 
-    // Realistic cratered Moon
+    // Realistic bright cratered Moon (fog: false so it stays crisp & luminous)
     _meadowMoon = new THREE.Mesh(
-      new THREE.SphereGeometry(2.5, 56, 56),
+      new THREE.SphereGeometry(2.7, 56, 56),
       new THREE.MeshStandardMaterial({
-        map: moonTex, bumpMap: moonTex, bumpScale: 0.08,
-        roughness: 0.85, metalness: 0.05, emissive: 0x1e293b, emissiveIntensity: 0.35
+        map: moonTex, bumpMap: moonTex, bumpScale: 0.11,
+        roughness: 0.78, metalness: 0.05, emissive: 0x94a3b8, emissiveIntensity: 0.68, fog: false
       })
     );
     _meadowMoon.position.set(-4.2, 4.4, -18);
     g.add(_meadowMoon);
 
     _meadowHalo = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: glowTex, color: 0xbae6fd, transparent: true, opacity: 0.52, blending: THREE.AdditiveBlending, depthWrite: false
+      map: glowTex, color: 0xe0f2fe, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false, fog: false
     }));
     _meadowHalo.position.copy(_meadowMoon.position);
     _meadowHalo.scale.set(14, 14, 1);
@@ -3395,16 +3395,63 @@ const ThreeEngine = (() => {
     return g;
   }
 
+  function _makeSailboat() {
+    const boat = new THREE.Group();
+    const hull = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 0.28, 0.48),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.2 })
+    );
+    boat.add(hull);
+    const mast = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.025, 0.03, 1.55, 8),
+      new THREE.MeshBasicMaterial({ color: 0x94a3b8 })
+    );
+    mast.position.y = 0.85;
+    boat.add(mast);
+    const sailGeo = new THREE.BufferGeometry();
+    sailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+      0.04, 0.22, 0,  0.04, 1.55, 0,  0.85, 0.28, 0
+    ]), 3));
+    sailGeo.computeVertexNormals();
+    const sail = new THREE.Mesh(sailGeo, new THREE.MeshBasicMaterial({ color: 0xe2e8f0, side: THREE.DoubleSide, transparent: true, opacity: 0.88 }));
+    boat.add(sail);
+    const jibGeo = new THREE.BufferGeometry();
+    jibGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+      -0.04, 0.25, 0,  -0.04, 1.38, 0,  -0.68, 0.28, 0
+    ]), 3));
+    const jib = new THREE.Mesh(jibGeo, new THREE.MeshBasicMaterial({ color: 0xcbd5e1, side: THREE.DoubleSide, transparent: true, opacity: 0.78 }));
+    boat.add(jib);
+    return boat;
+  }
+
+  function _makeDolphin() {
+    const dol = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.35, roughness: 0.25, metalness: 0.4 });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), mat);
+    body.scale.set(2.3, 0.72, 0.68);
+    dol.add(body);
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 4), mat);
+    fin.position.set(-0.05, 0.20, 0);
+    fin.rotation.z = 0.35;
+    dol.add(fin);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.28, 4), mat);
+    tail.position.set(-0.56, 0.02, 0);
+    tail.rotation.z = -1.35;
+    dol.add(tail);
+    return dol;
+  }
+
   function _buildHorizonGroup() {
     const g = new THREE.Group();
     const glowTex = _makeGlowTex();
     const cloudTex = _makeCloudTex();
+    const moonTex = _makeMoonTex();
 
     // Atmospheric Sky Dome Shader
     _horizonSkyMat = new THREE.ShaderMaterial({
       uniforms: {
         uTop: { value: new THREE.Color(0x030712) },
-        uHoriz: { value: new THREE.Color(0xf97316) }
+        uHoriz: { value: new THREE.Color(0x38bdf8) }
       },
       vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `
@@ -3413,41 +3460,117 @@ const ThreeEngine = (() => {
         varying vec2 vUv;
         void main() {
           float h = pow(max(0.0, 1.0 - abs(vUv.y - 0.45) * 2.2), 2.0);
-          vec3 col = mix(uTop, uHoriz * 0.55, h);
-          gl_FragColor = vec4(col, 0.78);
+          vec3 col = mix(uTop, uHoriz * 0.65, h);
+          gl_FragColor = vec4(col, 0.85);
         }
       `,
-      side: THREE.BackSide, transparent: true, depthWrite: false
+      side: THREE.BackSide, transparent: true, depthWrite: false, fog: false
     });
     g.add(new THREE.Mesh(new THREE.SphereGeometry(48, 32, 20), _horizonSkyMat));
 
-    // Glowing Horizon Sun / Moon Orb
+    // Bright Detailed Horizon Moon / Sun Orb (fog: false so never grayed out)
     _horizonSun = new THREE.Mesh(
       new THREE.SphereGeometry(3.2, 48, 48),
-      new THREE.MeshBasicMaterial({ color: 0xfde68a })
+      new THREE.MeshBasicMaterial({ map: moonTex, color: 0xfef9c3, fog: false })
     );
-    _horizonSun.position.set(0, 0.4, -28);
+    _horizonSun.position.set(0, 0.6, -28);
     g.add(_horizonSun);
 
-    _horizonSunHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xf97316, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
+    _horizonSunHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTex, color: 0x38bdf8, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+    }));
     _horizonSunHalo.position.copy(_horizonSun.position);
-    _horizonSunHalo.scale.set(18, 18, 1);
+    _horizonSunHalo.scale.set(20, 20, 1);
     g.add(_horizonSunHalo);
 
-    // Reflective 3D Ocean Surface
-    _horizonOceanGeo = new THREE.PlaneGeometry(76, 56, 52, 42);
-    _horizonOceanGeo.rotateX(-Math.PI / 2);
-    const oceanMesh = new THREE.Mesh(_horizonOceanGeo, new THREE.MeshStandardMaterial({
-      color: 0x06101e, metalness: 0.92, roughness: 0.12
-    }));
+    // Custom GLSL Reflective Ocean Water Shader (Fresnel sky reflection + Moon/Sun glitter path)
+    const oceanGeo = new THREE.PlaneGeometry(84, 62, 72, 56);
+    oceanGeo.rotateX(-Math.PI / 2);
+    _horizonOceanMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime:  { value: 0 },
+        uBeat:  { value: 0 },
+        uDeep:  { value: new THREE.Color(0x041e3a) },
+        uHoriz: { value: new THREE.Color(0x38bdf8) },
+        uSun:   { value: new THREE.Color(0xfef9c3) }
+      },
+      vertexShader: `
+        uniform float uTime;
+        uniform float uBeat;
+        varying vec3 vWorld;
+        varying vec3 vNorm;
+        void main() {
+          vec3 p = position;
+          float amp = 0.14 + uBeat * 0.14;
+          float w1 = sin(p.x * 0.42 + uTime * 1.9) * cos(p.z * 0.36 - uTime * 1.5) * amp;
+          float w2 = sin(p.x * 0.85 - uTime * 2.4 + p.z * 0.5) * (amp * 0.45);
+          p.y += w1 + w2;
+          float dx = cos(p.x * 0.42 + uTime * 1.9) * 0.42 * cos(p.z * 0.36 - uTime * 1.5) * amp
+                   + cos(p.x * 0.85 - uTime * 2.4 + p.z * 0.5) * 0.85 * (amp * 0.45);
+          float dz = -sin(p.x * 0.42 + uTime * 1.9) * sin(p.z * 0.36 - uTime * 1.5) * 0.36 * amp
+                   + cos(p.x * 0.85 - uTime * 2.4 + p.z * 0.5) * 0.5 * (amp * 0.45);
+          vNorm = normalize(vec3(-dx, 1.0, -dz));
+          vec4 wp = modelMatrix * vec4(p, 1.0);
+          vWorld = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uDeep;
+        uniform vec3 uHoriz;
+        uniform vec3 uSun;
+        varying vec3 vWorld;
+        varying vec3 vNorm;
+        void main() {
+          vec3 N = normalize(vNorm);
+          vec3 V = normalize(cameraPosition - vWorld);
+          float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+          vec3 water = mix(uDeep, uHoriz * 0.72, clamp(fresnel * 1.15, 0.0, 0.92));
+
+          // Sun / Moon reflection path across the waves
+          vec3 L = normalize(vec3(0.0, 3.2, -28.0) - vWorld);
+          vec3 R = reflect(-L, N);
+          float specTight = pow(max(dot(R, V), 0.0), 64.0);
+          float specWide  = pow(max(dot(R, V), 0.0), 10.0);
+          water += uSun * specTight * 1.45 + uHoriz * specWide * 0.38;
+
+          // Subtle wave crest foam highlight
+          float crest = smoothstep(0.10, 0.26, vWorld.y + 2.5);
+          water += uHoriz * crest * 0.22;
+
+          // Distance horizon blend
+          float distFade = smoothstep(42.0, 10.0, length(vWorld.xz));
+          gl_FragColor = vec4(mix(uHoriz * 0.45, water, distFade), 0.94);
+        }
+      `,
+      transparent: true
+    });
+    const oceanMesh = new THREE.Mesh(oceanGeo, _horizonOceanMat);
     oceanMesh.position.set(0, -2.5, -14);
     g.add(oceanMesh);
 
-    // Drifting Lit Clouds
+    // 2 3D Sailboats gliding on the ocean
+    for (let i = 0; i < 2; i++) {
+      const boat = _makeSailboat();
+      boat.position.set(i === 0 ? -6.5 : 8.0, -2.35, i === 0 ? -9 : -15);
+      boat.scale.setScalar(i === 0 ? 1.15 : 0.85);
+      g.add(boat);
+      _horizonBoats.push({ mesh: boat, speed: i === 0 ? 0.016 : -0.012, phase: i * 2.1 });
+    }
+
+    // 3 3D Leaping Dolphins arcing out of the waves
+    for (let i = 0; i < 3; i++) {
+      const dol = _makeDolphin();
+      dol.position.set(-4 + i * 4.2, -3.2, -6 - i * 3.0);
+      g.add(dol);
+      _horizonDolphins.push({ mesh: dol, baseX: -4 + i * 4.2, baseZ: -6 - i * 3.0, phase: i * 2.1 });
+    }
+
+    // Drifting Lit Clouds (fog: false)
     for (let i = 0; i < 8; i++) {
-      const cMat = new THREE.MeshBasicMaterial({ map: cloudTex, transparent: true, opacity: 0.36, depthWrite: false, color: 0xfdba74 });
+      const cMat = new THREE.MeshBasicMaterial({ map: cloudTex, transparent: true, opacity: 0.42, depthWrite: false, color: 0xfdba74, fog: false });
       const cMesh = new THREE.Mesh(new THREE.PlaneGeometry(18, 8), cMat);
-      cMesh.position.set(-20 + i * 5.8, 3.6 + (i % 3) * 1.2, -20 - (i % 2) * 3);
+      cMesh.position.set(-20 + i * 5.8, 3.8 + (i % 3) * 1.2, -20 - (i % 2) * 3);
       g.add(cMesh);
       _horizonClouds.push({ mesh: cMesh, mat: cMat, speed: 0.01 + (i % 3) * 0.004 });
     }
@@ -3727,19 +3850,37 @@ const ThreeEngine = (() => {
       );
       _galaxyMoon.rotation.y = t * 0.2;
     } else if (mode === 'sunset_horizon_3d') {
-      camera.position.set(Math.sin(t * 0.2) * 0.4, 0.1, 8.2);
+      camera.position.set(Math.sin(t * 0.2) * 0.4, 0.15, 8.2);
       camera.lookAt(0, -0.4, -14);
       _horizonSkyMat.uniforms.uHoriz.value.setHex(c1);
       _horizonSun.material.color.setHex(c3);
+      _horizonSun.rotation.y = t * 0.025;
       _horizonSunHalo.material.color.setHex(c1);
-      _horizonSunHalo.scale.setScalar(17 + kick * 3.5 + sub * 2.0);
-      const oPos = _horizonOceanGeo.attributes.position;
-      for (let i = 0; i < oPos.count; i++) {
-        const ox = oPos.getX(i), oz = oPos.getZ(i);
-        oPos.setY(i, Math.sin(ox * 0.35 + t * 1.8) * 0.12 + Math.cos(oz * 0.4 - t * 2.2) * (0.10 + sub * 0.12));
-      }
-      oPos.needsUpdate = true;
-      _horizonOceanGeo.computeVertexNormals();
+      _horizonSunHalo.scale.setScalar(19 + kick * 3.5 + sub * 2.0);
+      _horizonOceanMat.uniforms.uTime.value = t;
+      _horizonOceanMat.uniforms.uBeat.value = sub * 0.7 + kick * 0.5;
+      _horizonOceanMat.uniforms.uHoriz.value.setHex(c1);
+      _horizonOceanMat.uniforms.uSun.value.setHex(c3);
+      _horizonBoats.forEach(b => {
+        b.mesh.position.x += b.speed;
+        if (b.mesh.position.x > 16) b.mesh.position.x = -16;
+        if (b.mesh.position.x < -16) b.mesh.position.x = 16;
+        b.mesh.position.y = -2.36 + Math.sin(t * 1.9 + b.phase) * 0.10;
+        b.mesh.rotation.z = Math.sin(t * 1.6 + b.phase) * 0.08;
+        b.mesh.rotation.y = b.speed > 0 ? 0 : Math.PI;
+      });
+      _horizonDolphins.forEach(d => {
+        const cyc = ((t * 0.55 + d.phase) % (Math.PI * 2));
+        const arc = Math.sin(cyc);
+        if (arc > -0.15) {
+          d.mesh.visible = true;
+          d.mesh.position.x = d.baseX + (cyc - Math.PI * 0.5) * 1.6;
+          d.mesh.position.y = -2.75 + arc * 1.75;
+          d.mesh.rotation.z = Math.cos(cyc) * 0.85;
+        } else {
+          d.mesh.visible = false;
+        }
+      });
       _horizonClouds.forEach(cl => {
         cl.mesh.position.x += cl.speed;
         if (cl.mesh.position.x > 24) cl.mesh.position.x = -24;
