@@ -19,7 +19,7 @@ import urllib.request
 
 PORT = 8888
 # Set this to your GitHub repo "username/repo-name" to enable automatic updates
-UPDATE_REPO = ""
+UPDATE_REPO = "ramadhanush/AuraSync"
 UPDATE_BRANCH = "main"
 MXM_BASE = "https://apic-desktop.musixmatch.com/ws/1.1/"
 MXM_APP_ID = "web-desktop-app-v1.0"

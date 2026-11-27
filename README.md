@@ -1,4 +1,4 @@
-# LyricVision — Quick Start
+# AuraSync — Quick Start
 
 ## One-time Spotify Setup (5 minutes)
 
@@ -6,7 +6,7 @@
 1. Go to [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard)
 2. Log in → **Create App**
 3. Fill in:
-   - **App name**: LyricVision (anything)
+   - **App name**: AuraSync (anything)
    - **Redirect URI**: `file:///` won't work — you need to serve it locally.
 
 ### 2. Serve the app locally
@@ -24,7 +24,7 @@ Then open **http://localhost:8888** in your browser.
 
 Set your Spotify app's **Redirect URI** to: `http://localhost:8888/`
 
-### 3. Launch LyricVision
+### 3. Launch AuraSync
 1. Paste your **Client ID** into the setup screen
 2. Click **Authorize with Spotify** → approve the popup
 3. Click **Launch Visualizer**
