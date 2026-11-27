@@ -183,8 +183,12 @@
     <div class="settings-body">
       <div class="settings-grid">
         <label class="setting-card full-span" data-cat="lyrics">
-          <span class="setting-head">Word Size <strong id="word-size-val">90%</strong></span>
+          <span class="setting-head">Word Size <strong id="word-size-val">Auto</strong></span>
           <input type="range" id="font-size-slider" min="55" max="220" step="5" value="90"/>
+        </label>
+        <label class="setting-card toggle-row full-span" data-cat="lyrics">
+          <span>Auto Word Size (Fit Screen)</span>
+          <input type="checkbox" id="auto-size-toggle" checked/>
         </label>
         <label class="setting-card" data-cat="lyrics"><span>Font Style</span>
           <select id="font-family-select">

@@ -29,7 +29,8 @@ const S = {
     noLyricsStyle: 'auto',
     colorGradient: 'auto',
     scene3D: 'auto',
-    emojiFx: true
+    emojiFx: true,
+    autoWordSize: true
   }
 };
 
@@ -94,7 +95,8 @@ const D = {
   noLyricsSelect: document.getElementById('no-lyrics-select'),
   gradientSelect: document.getElementById('gradient-select'),
   scene3DSelect: document.getElementById('scene-3d-select'),
-  emojiFxToggle: document.getElementById('emoji-fx-toggle')
+  emojiFxToggle: document.getElementById('emoji-fx-toggle'),
+  autoSizeToggle: document.getElementById('auto-size-toggle')
 };
 
 /* ═══ Helpers ══════════════════════════════════════════ */
@@ -152,8 +154,19 @@ function applyActiveVibe() {
   }
 }
 
+function _detectAutoWordSize() {
+  const minDim = Math.min(window.innerWidth * 0.78, window.innerHeight);
+  // Scales smoothly from ~85% on small laptops up to ~160% on large 32-inch/4K screens
+  const pct = Math.round(Math.max(75, Math.min(185, (minDim / 780) * 105)) / 5) * 5;
+  return pct;
+}
+
 function applySettings(reapplyVibe = false) {
-  const { wordSize, bgEnabled, showAll, singBar, keepControlsOpen, npStyle, perfMode, fontColor, fontFamily, noLyricsStyle, colorGradient, scene3D, emojiFx } = S.settings;
+  const { wordSize, autoWordSize, bgEnabled, showAll, singBar, keepControlsOpen, npStyle, perfMode, fontColor, fontFamily, noLyricsStyle, colorGradient, scene3D, emojiFx } = S.settings;
+  const effWordSize = autoWordSize !== false ? _detectAutoWordSize() : wordSize;
+  const wordSzVal = document.getElementById('word-size-val');
+  if (wordSzVal) wordSzVal.textContent = (autoWordSize !== false ? 'Auto · ' : '') + effWordSize + '%';
+  if (D.wordSzSlider && autoWordSize !== false) D.wordSzSlider.value = effWordSize;
   document.documentElement.style.setProperty('--lyric-text-color', fontColor || 'auto');
   document.documentElement.style.setProperty('--lyric-font-override', fontFamily || 'auto');
   if (fontFamily && fontFamily !== 'auto') {
@@ -167,7 +180,7 @@ function applySettings(reapplyVibe = false) {
   Visualizer.setEnabled(bgEnabled);
   if (Visualizer.setPerfMode) Visualizer.setPerfMode(perfMode || 'auto');
   if (Visualizer.wordUniverse) {
-    Visualizer.wordUniverse.baseSize = wordSize;
+    Visualizer.wordUniverse.baseSize = effWordSize;
     Visualizer.wordUniverse.showAll  = showAll;
     Visualizer.wordUniverse._layoutBookRows?.();
   }
@@ -206,6 +219,7 @@ function loadSettings() {
   if (D.gradientSelect) D.gradientSelect.value = S.settings.colorGradient || 'auto';
   if (D.scene3DSelect) D.scene3DSelect.value = S.settings.scene3D || 'auto';
   if (D.emojiFxToggle) D.emojiFxToggle.checked = S.settings.emojiFx !== false;
+  if (D.autoSizeToggle) D.autoSizeToggle.checked = S.settings.autoWordSize !== false;
   const savedSync = localStorage.getItem('lv_sync');
   S.syncOffsetMs = savedSync !== null ? Number(savedSync) : 250;
   D.syncLabel.textContent = (S.syncOffsetMs > 0 ? '+' : '') + S.syncOffsetMs + 'ms';
@@ -593,10 +607,19 @@ function initSettings() {
   });
 
   D.wordSzSlider.addEventListener('input', ()=>{
+    S.settings.autoWordSize = false;
+    if (D.autoSizeToggle) D.autoSizeToggle.checked = false;
     S.settings.wordSize = Number(D.wordSzSlider.value);
-    const wordSzVal = document.getElementById('word-size-val');
-    if (wordSzVal) wordSzVal.textContent = S.settings.wordSize + '%';
     applySettings(false); saveSettings();
+  });
+  if (D.autoSizeToggle) {
+    D.autoSizeToggle.addEventListener('change', ()=>{
+      S.settings.autoWordSize = D.autoSizeToggle.checked;
+      applySettings(false); saveSettings();
+    });
+  }
+  window.addEventListener('resize', () => {
+    if (S.settings.autoWordSize !== false) applySettings(false);
   });
   D.styleSelect.addEventListener('change', ()=>{
     S.settings.lyricStyle = D.styleSelect.value;

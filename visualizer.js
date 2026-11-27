@@ -2018,7 +2018,8 @@ const FxEngine = (() => {
       this.vy = -(0.85 + Math.random() * 0.85);
       this.emoji = emoji;
       this.glowCol = glowCol;
-      this.baseSize = 24 + Math.random() * 14;
+      const tier = Math.random();
+      this.baseSize = tier < 0.35 ? (30 + Math.random() * 10) : (tier < 0.75 ? (42 + Math.random() * 14) : (56 + Math.random() * 16));
       this.phase = Math.random() * Math.PI * 2;
       this.rot = (Math.random() - 0.5) * 0.25;
       this.drot = (Math.random() - 0.5) * 0.012;
@@ -2040,7 +2041,7 @@ const FxEngine = (() => {
       ctx.translate(this.x, this.y);
       ctx.rotate(this.rot);
       ctx.scale(pop, pop);
-      ctx.globalAlpha = alpha * 0.92;
+      ctx.globalAlpha = alpha * 0.78;
       ctx.font = `${Math.round(this.baseSize)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -2272,10 +2273,12 @@ const FxEngine = (() => {
       const z3 = Math.sin(theta) * rSlice * R;
       const front = (z3 + R) / (2 * R);
       const px = cx + x3, py = cy + y3;
-      if (i % 3 === 0 && _emojiFxEnabled) {
+      if (i % 2 === 0 && _emojiFxEnabled) {
         const em = GLOBE_EMOJIS[i % GLOBE_EMOJIS.length];
-        ctx.globalAlpha = 0.16 + front * 0.55;
-        ctx.font = `${Math.round(12 + front * 12)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+        const sizeVar = 0.72 + ((i * 7) % 5) * 0.16; // varied emoji sizes (0.72x .. 1.36x)
+        const emPx = Math.round((20 + front * 28) * sizeVar * (1 + _sKick * 0.12));
+        ctx.globalAlpha = 0.14 + front * 0.46;
+        ctx.font = `${emPx}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(em, px, py);
       } else {
