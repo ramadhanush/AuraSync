@@ -1,0 +1,31 @@
+============================================================
+  AuraSync — One-Click Music Visualizer (Quick Guide)
+============================================================
+
+HOW TO START (Takes 30 seconds):
+1. Windows users: Double-click "Start-Windows.bat"
+   Mac/Linux users: Run "./Start-Mac-Linux.sh"
+   (Requires Python 3 installed — https://www.python.org/downloads/)
+
+2. Your browser will open http://127.0.0.1:8888/ automatically.
+
+3. Click "Authorize with Spotify" and approve ONCE.
+   - After your first login, AuraSync remembers you and
+     launches straight into the visualizer automatically!
+
+4. Play any song on Spotify (Desktop, Web, or Phone) and enjoy!
+
+SHORTCUTS:
+- F          : Fullscreen
+- Esc        : Close Settings / Queue
+- Left/Right : Nudge lyric sync (-50ms / +50ms)
+- Shift+L/R  : Nudge lyric sync (-250ms / +250ms)
+
+FOR THE SENDER (Before zipping & sending to a friend):
+1. Open "config.js" in Notepad and paste your Spotify Client ID
+   into CLIENT_ID: 'your_id_here'.
+2. In your Spotify Developer Dashboard (developer.spotify.com/dashboard),
+   open your app -> Settings -> User Management -> Add your friend's
+   name & Spotify email (required by Spotify for Development Mode apps).
+3. Zip this entire "LyricVision-Portable" folder and send it!
+============================================================

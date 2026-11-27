@@ -1,0 +1,2050 @@
+/* ══════════════════════════════════════════════════════
+   visualizer.js — Genre-Matched Choreographies & FX
+   Each genre/vibe has its own pool of distinct lyric
+   animations, selected deterministically via song seed.
+══════════════════════════════════════════════════════ */
+
+/* ─────────────────────────────────────────────────────
+   DETERMINISTIC SEEDED RNG
+───────────────────────────────────────────────────── */
+function hashSeed(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function makeRng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ─────────────────────────────────────────────────────
+   VIBE SYSTEM + CHOREOGRAPHY POOLS
+───────────────────────────────────────────────────── */
+const CHOREO_LABELS = {
+  ig_story:          'IG Story Pop',
+  karaoke_sweep:     'Karaoke Sweep',
+  horizon_glide:     'Horizon Glide',
+  typewriter_stack:  'Poetic Stack',
+  kinetic_slam:      'Kinetic Slam',
+  constellation:     'Constellation',
+  wave_ribbon:       'Wave Ribbon',
+  rain_drop:         'Raindrop Drift',
+  orbital_vortex:    'Orbital Vortex',
+  spotlight_stage:   'Stage Spotlight',
+  bloom_float:       'Lantern Bloom',
+  typewriter_glitch: 'Glitch Pulse'
+};
+
+const VIBES = {
+  ig_story: {
+    label: 'IG Story / Minimal',
+    bg: ['#090910', '#12121f', '#050509'],
+    accent: '#f472b6', accent2: '#38bdf8', glow: '#ffffff',
+    anim: 'petals', fx: 'stardust', theme: 'dark',
+    choreos: ['ig_story'],
+    motion: { sk: 0.16, damp: 0.88, punch: 0.0, smooth: true, upper: false, spacing: '-0.02em', font: "'Montserrat', 'Outfit', sans-serif", weight: 800, italic: false }
+  },
+  rap: {
+    label: 'Hard / Rap',
+    bg: ['#120308', '#22060d', '#070204'],
+    accent: '#ef4444', accent2: '#f97316', glow: '#ff4d4d',
+    anim: 'fire', fx: 'explosion', theme: 'fire',
+    choreos: ['kinetic_slam', 'typewriter_glitch', 'orbital_vortex'],
+    motion: { sk: 0.30, damp: 0.74, punch: 0.14, smooth: false, upper: true, spacing: '0.04em', font: "'Bebas Neue', sans-serif", weight: 400, italic: false }
+  },
+  energetic: {
+    label: 'Electric / Dance',
+    bg: ['#0d0018', '#1b0036', '#060012'],
+    accent: '#c026d3', accent2: '#06b6d4', glow: '#e879f9',
+    anim: 'lightning', fx: 'spark', theme: 'neon',
+    choreos: ['orbital_vortex', 'typewriter_glitch', 'karaoke_sweep'],
+    motion: { sk: 0.18, damp: 0.80, punch: 0.08, smooth: false, upper: false, spacing: '0.01em', font: "'Orbitron', sans-serif", weight: 800, italic: false }
+  },
+  rock: {
+    label: 'Rock / Psychedelic',
+    bg: ['#0b0518', '#1c0b2b', '#05030a'],
+    accent: '#f59e0b', accent2: '#8b5cf6', glow: '#fbbf24',
+    anim: 'stars', fx: 'nebula', theme: 'neon',
+    choreos: ['spotlight_stage', 'constellation', 'horizon_glide'],
+    motion: { sk: 0.10, damp: 0.85, punch: 0.0, smooth: true, upper: false, spacing: '-0.02em', font: "'Syne', sans-serif", weight: 800, italic: false }
+  },
+  happy: {
+    label: 'Upbeat / Pop',
+    bg: ['#02120a', '#052214', '#020a06'],
+    accent: '#22c55e', accent2: '#facc15', glow: '#4ade80',
+    anim: 'bubbles', fx: 'bokeh', theme: 'dark',
+    choreos: ['karaoke_sweep', 'ig_story', 'bloom_float', 'wave_ribbon'],
+    motion: { sk: 0.12, damp: 0.84, punch: 0.0, smooth: true, upper: false, spacing: '-0.01em', font: "'Outfit', sans-serif", weight: 800, italic: false }
+  },
+  chill: {
+    label: 'Chill / Lo-Fi',
+    bg: ['#02101a', '#041c2c', '#020910'],
+    accent: '#0ea5e9', accent2: '#2dd4bf', glow: '#38bdf8',
+    anim: 'waves', fx: 'bokeh', theme: 'ocean',
+    choreos: ['horizon_glide', 'ig_story', 'wave_ribbon', 'karaoke_sweep'],
+    motion: { sk: 0.08, damp: 0.88, punch: 0.0, smooth: true, upper: false, spacing: '0.01em', font: "'Plus Jakarta Sans', sans-serif", weight: 800, italic: false }
+  },
+  jazz: {
+    label: 'Jazz / Acoustic',
+    bg: ['#140c04', '#241608', '#080502'],
+    accent: '#f59e0b', accent2: '#fb923c', glow: '#fcd34d',
+    anim: 'waves', fx: 'bokeh', theme: 'dark',
+    choreos: ['typewriter_stack', 'ig_story', 'spotlight_stage', 'horizon_glide'],
+    motion: { sk: 0.09, damp: 0.88, punch: 0.0, smooth: true, upper: false, spacing: '0.01em', font: "'Playfair Display', Georgia, serif", weight: 800, italic: true }
+  },
+  sad: {
+    label: 'Moody / Ballad',
+    bg: ['#060816', '#0c1026', '#03040c'],
+    accent: '#6366f1', accent2: '#64748b', glow: '#818cf8',
+    anim: 'rain', fx: 'raindrop', theme: 'dark',
+    choreos: ['rain_drop', 'ig_story', 'typewriter_stack', 'constellation'],
+    motion: { sk: 0.07, damp: 0.90, punch: 0.0, smooth: true, upper: false, spacing: '0.02em', font: "'Cormorant Garamond', Georgia, serif", weight: 700, italic: true }
+  },
+  romantic: {
+    label: 'Romantic / Soul',
+    bg: ['#180410', '#2b081c', '#0e0208'],
+    accent: '#f43f5e', accent2: '#fb923c', glow: '#fda4af',
+    anim: 'petals', fx: 'petal', theme: 'pastel',
+    choreos: ['bloom_float', 'ig_story', 'karaoke_sweep', 'wave_ribbon'],
+    motion: { sk: 0.09, damp: 0.88, punch: 0.0, smooth: true, upper: false, spacing: '0.01em', font: "'Playfair Display', Georgia, serif", weight: 800, italic: true }
+  },
+  dreamy: {
+    label: 'Dreamy / Cosmic',
+    bg: ['#060414', '#0d0724', '#03020a'],
+    accent: '#a78bfa', accent2: '#38bdf8', glow: '#d8b4fe',
+    anim: 'stars', fx: 'stardust', theme: 'neon',
+    choreos: ['constellation', 'ig_story', 'horizon_glide', 'bloom_float'],
+    motion: { sk: 0.08, damp: 0.89, punch: 0.0, smooth: true, upper: false, spacing: '0.02em', font: "'Syne', sans-serif", weight: 800, italic: false }
+  }
+};
+
+function classifySongVibe({ genres = [], wpm = 100, artVibe = 'dreamy', trackName = '', trackId = '' } = {}) {
+  const g = genres.join(' ').toLowerCase();
+  const t = trackName.toLowerCase();
+
+  if (/\b(rap|hip hop|hip-hop|trap|drill|grime|phonk|desi hip hop)\b/.test(g)) return 'rap';
+  if (/\b(edm|electro|house|techno|dubstep|drum and bass|dance|hyperpop|trance|reggaeton|bhangra|k-pop|club)\b/.test(g)) return 'energetic';
+  if (/\b(rock|metal|punk|grunge|psychedelic|prog|classic rock|indie rock|alt-rock)\b/.test(g)) return 'rock';
+  if (/\b(jazz|blues|bossa|acoustic|singer-songwriter|folk|classical)\b/.test(g)) return 'jazz';
+  if (/\b(lo-fi|lofi|chill|ambient|downtempo|trip hop)\b/.test(g)) return 'chill';
+  if (/\b(sad|emo|ballad|melanchol)\b/.test(g)) return 'sad';
+  if (/\b(r&b|soul|neo soul|romantic|slow jam|sufi|ghazal)\b/.test(g)) return 'romantic';
+  if (/\b(dream pop|shoegaze|synthwave|vaporwave|space)\b/.test(g)) return 'dreamy';
+
+  // Indian / Bollywood / Tollywood / Pop / Indie — differentiate by WPM + title + art mood
+  if (/\b(filmi|bollywood|tollywood|kollywood|telugu|hindi|tamil|punjabi|indian|pop|indie)\b/.test(g) || !g) {
+    if (/\b(party|dance|remix|club|dj|bhangra|nach|fire|boom)\b/.test(t) || wpm >= 145) return 'energetic';
+    if (/\b(sad|cry|tears|alone|broken|hurt|pain|dard|tanhai|judai|alvida)\b/.test(t)) return 'sad';
+    if (/\b(love|pyar|pyaar|ishq|dil|prema|prem|mohabbat|jaan|heart|kiss|hug|forever)\b/.test(t)) return 'romantic';
+    if (wpm <= 72) return (artVibe === 'sad' || artVibe === 'chill') ? artVibe : 'romantic';
+    if (wpm >= 120) return (artVibe === 'angry' || artVibe === 'rap') ? 'rap' : 'happy';
+    // Spread remaining tracks across distinct moods based on artVibe + song seed
+    const pool = ['chill', 'romantic', 'happy', 'dreamy', 'rock'];
+    const s = hashSeed(trackId || trackName || 'vibe');
+    return VIBES[artVibe] && artVibe !== 'dreamy' ? artVibe : pool[s % pool.length];
+  }
+
+  if (wpm >= 150) return artVibe === 'angry' ? 'rap' : 'energetic';
+  if (wpm <= 75)  return (artVibe === 'sad' || artVibe === 'chill' || artVibe === 'romantic') ? artVibe : 'dreamy';
+
+  if (artVibe === 'angry') return 'rap';
+  return VIBES[artVibe] ? artVibe : 'dreamy';
+}
+
+/* ─────────────────────────────────────────────────────
+   BACKGROUND CANVAS ENGINE
+───────────────────────────────────────────────────── */
+/* ─────────────────────────────────────────────────────
+   BACKGROUND CANVAS ENGINE — 7 Rich Multi-Layer Scenes
+───────────────────────────────────────────────────── */
+const BgEngine = (() => {
+  let canvas, ctx, W, H;
+  let _t = 0, _pace = 1, _targetPace = 1, _anim = 'stars', _prevAnim = 'stars', _sceneFade = 1, _enabled = true, _beat = 0, _targetBeat = 0;
+  let _vibe = { bg: ['#060414', '#0d0724', '#03020a'], accent: '#a78bfa', accent2: '#38bdf8', glow: '#d8b4fe' };
+  let _targetVibe = { ..._vibe };
+
+  function _hexToRgb(hex) {
+    const h = (hex || '#000000').replace('#', '');
+    const full = h.length === 3 ? h.split('').map(c => c + c).join('') : h.slice(0, 6);
+    const n = parseInt(full, 16) || 0;
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function _lerpHex(cA, cB, amt) {
+    const [r1, g1, b1] = _hexToRgb(cA);
+    const [r2, g2, b2] = _hexToRgb(cB);
+    const r = Math.round(r1 + (r2 - r1) * amt);
+    const g = Math.round(g1 + (g2 - g1) * amt);
+    const b = Math.round(b1 + (b2 - b1) * amt);
+    return '#' + [r, g, b].map(x => Math.max(0, Math.min(255, x)).toString(16).padStart(2, '0')).join('');
+  }
+
+  // Persistent state for warp stars, bubbles, ripples, and shooting stars
+  const _warpStars = [];
+  const _bgBubbles = [];
+  const _ripples = [];
+  let _boltTimer = 0, _boltPts = [];
+
+  function _initSceneObjects() {
+    _warpStars.length = 0;
+    for (let i = 0; i < 140; i++) {
+      _warpStars.push({
+        x: (Math.random() - 0.5) * 2,
+        y: (Math.random() - 0.5) * 2,
+        z: Math.random()
+      });
+    }
+    _bgBubbles.length = 0;
+    for (let i = 0; i < 24; i++) {
+      _bgBubbles.push({
+        x: Math.random(), y: Math.random(),
+        r: 14 + Math.random() * 44,
+        vy: 0.0005 + Math.random() * 0.0014,
+        wobble: Math.random() * Math.PI * 2
+      });
+    }
+  }
+
+  function _blob(cx, cy, r, color, alpha) {
+    const beatR = r * (1 + _beat * 0.16);
+    const beatA = Math.min(0.75, alpha * (1 + _beat * 0.32));
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, beatR);
+    g.addColorStop(0, color + 'ff');
+    g.addColorStop(0.45, color + '55');
+    g.addColorStop(1, color + '00');
+    ctx.save();
+    ctx.globalAlpha = beatA;
+    ctx.globalCompositeOperation = 'screen';
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, beatR, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  /* 1. WAVES (Chill / Lo-Fi / Jazz): Layered Aurora & Ocean Ribbons */
+  function _drawWaves() {
+    const [c0, c1, c2] = _vibe.bg;
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, c0); g.addColorStop(.55, c1 || c0); g.addColorStop(1, c2 || c0);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    _blob(W * .25 + Math.sin(_t * .22) * W * .15, H * .32, W * .48, _vibe.accent, .22);
+    _blob(W * .75 + Math.cos(_t * .18) * W * .12, H * .45, W * .42, _vibe.accent2, .18);
+
+    // 5 overlapping translucent aurora wave ribbons reacting smoothly to the beat
+    for (let layer = 0; layer < 5; layer++) {
+      const baseY = H * (0.42 + layer * 0.11);
+      const amp = H * (0.055 + layer * 0.01) * (1 + _beat * 0.42);
+      const speed = (0.35 + layer * 0.12);
+      const col = layer % 2 === 0 ? _vibe.accent : _vibe.accent2;
+
+      ctx.beginPath();
+      ctx.moveTo(0, H);
+      for (let x = 0; x <= W; x += 12) {
+        const y = baseY
+          + Math.sin(x * 0.0045 + _t * speed + layer * 1.4) * amp
+          + Math.cos(x * 0.009 - _t * speed * 0.7 + layer) * (amp * 0.45);
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(W, H);
+      ctx.closePath();
+
+      const wg = ctx.createLinearGradient(0, baseY - amp, 0, H);
+      wg.addColorStop(0, col + '2e');
+      wg.addColorStop(0.5, col + '10');
+      wg.addColorStop(1, col + '00');
+      ctx.fillStyle = wg;
+      ctx.fill();
+
+      // Shimmering crest line
+      ctx.beginPath();
+      for (let x = 0; x <= W; x += 12) {
+        const y = baseY
+          + Math.sin(x * 0.0045 + _t * speed + layer * 1.4) * amp
+          + Math.cos(x * 0.009 - _t * speed * 0.7 + layer) * (amp * 0.45);
+        x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = col + '50';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+  }
+
+  /* 2. LIGHTNING (Electric / Dance / EDM): 3D Neon Horizon Grid + Prism Beams + Bolts */
+  function _drawLightning() {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, _vibe.bg[0]);
+    g.addColorStop(0.52, _vibe.bg[1] || _vibe.bg[0]);
+    g.addColorStop(1, '#04000c');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    const horizonY = H * 0.54;
+    const p = 0.5 + 0.5 * Math.sin(_t * 2.2);
+    _blob(W * 0.5, horizonY, W * (0.28 + p * 0.1), _vibe.accent, 0.24 + p * 0.12);
+
+    // Retro synthwave sun on the horizon
+    ctx.save();
+    const sunR = Math.min(W, H) * 0.15;
+    const sg = ctx.createLinearGradient(0, horizonY - sunR, 0, horizonY);
+    sg.addColorStop(0, _vibe.accent2 + 'cc');
+    sg.addColorStop(1, _vibe.accent + '22');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.arc(W * 0.5, horizonY, sunR, Math.PI, 0);
+    ctx.fill();
+    ctx.restore();
+
+    // Rotating prism light beams in upper sky
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    for (let i = 0; i < 4; i++) {
+      const ang = _t * 0.22 + i * (Math.PI / 2);
+      const bx = W * 0.5 + Math.cos(ang) * W * 0.65;
+      const by = horizonY - Math.abs(Math.sin(ang)) * H * 0.65;
+      const bg = ctx.createLinearGradient(W * 0.5, horizonY, bx, by);
+      bg.addColorStop(0, (i % 2 === 0 ? _vibe.accent : _vibe.accent2) + '26');
+      bg.addColorStop(1, '#00000000');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.moveTo(W * 0.5, horizonY);
+      ctx.lineTo(bx - 90, by);
+      ctx.lineTo(bx + 90, by);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 3D perspective scrolling floor grid
+    ctx.save();
+    ctx.strokeStyle = _vibe.accent2 + '45';
+    ctx.lineWidth = 1;
+    // Perspective vertical lines
+    for (let i = -10; i <= 10; i++) {
+      ctx.beginPath();
+      ctx.moveTo(W * 0.5 + i * (W * 0.025), horizonY);
+      ctx.lineTo(W * 0.5 + i * (W * 0.14), H);
+      ctx.stroke();
+    }
+    // Scrolling horizontal depth lines
+    const scroll = (_t * 0.45) % 1;
+    for (let j = 0; j < 12; j++) {
+      const f = Math.pow((j + scroll) / 12, 2.1);
+      const y = horizonY + f * (H - horizonY);
+      ctx.globalAlpha = 0.15 + f * 0.55;
+      ctx.beginPath();
+      ctx.moveTo(0, y); ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Occasional procedural lightning bolt
+    _boltTimer--;
+    if (_boltTimer <= 0 && Math.random() < 0.03) {
+      _boltTimer = 10;
+      _boltPts = [];
+      let bx = W * (0.15 + Math.random() * 0.7), by = 0;
+      _boltPts.push({ x: bx, y: by });
+      while (by < horizonY) {
+        bx += (Math.random() - 0.5) * 70;
+        by += 25 + Math.random() * 45;
+        _boltPts.push({ x: bx, y: by });
+      }
+    }
+    if (_boltTimer > 0 && _boltPts.length > 1) {
+      ctx.save();
+      ctx.globalAlpha = (_boltTimer / 10) * 0.75;
+      ctx.strokeStyle = '#ffffff';
+      ctx.shadowColor = _vibe.accent;
+      ctx.shadowBlur = 22;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      _boltPts.forEach((pt, idx) => idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  /* 3. FIRE (Rap / Hard / Angry): Rising Flame Waves + Bass Equalizer Bars */
+  function _drawFire() {
+    const g = ctx.createLinearGradient(0, H, 0, 0);
+    g.addColorStop(0, '#2e0600'); g.addColorStop(.45, '#190306'); g.addColorStop(1, '#060103');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    // Rising flame silhouettes
+    for (let l = 0; l < 3; l++) {
+      ctx.beginPath();
+      ctx.moveTo(0, H);
+      for (let x = 0; x <= W; x += 18) {
+        const h = H * (0.20 + l * 0.08)
+          + Math.sin(x * 0.012 + _t * (2.2 + l * 0.6) + l) * (H * 0.07)
+          + Math.cos(x * 0.025 - _t * 3.1) * (H * 0.04);
+        ctx.lineTo(x, H - h);
+      }
+      ctx.lineTo(W, H);
+      ctx.closePath();
+      const fg = ctx.createLinearGradient(0, H * 0.55, 0, H);
+      fg.addColorStop(0, (l === 0 ? _vibe.accent2 : _vibe.accent) + '00');
+      fg.addColorStop(0.5, (l === 0 ? _vibe.accent2 : _vibe.accent) + '26');
+      fg.addColorStop(1, _vibe.accent + '48');
+      ctx.fillStyle = fg;
+      ctx.fill();
+    }
+
+    // Dynamic bass equalizer bars along the bottom
+    const bars = 42;
+    const barW = W / bars;
+    ctx.save();
+    for (let i = 0; i < bars; i++) {
+      const n = Math.abs(Math.sin(i * 0.45 + _t * 3.6) * Math.cos(i * 0.22 - _t * 2.1));
+      const bh = 16 + n * H * 0.16;
+      const bg = ctx.createLinearGradient(0, H - bh, 0, H);
+      bg.addColorStop(0, _vibe.accent2 + '88');
+      bg.addColorStop(1, _vibe.accent + '22');
+      ctx.fillStyle = bg;
+      ctx.fillRect(i * barW + 2, H - bh, Math.max(2, barW - 5), bh);
+    }
+    ctx.restore();
+  }
+
+  /* 4. RAIN (Sad / Ballad): Moody Storm Clouds + Water Ripples */
+  function _drawRain() {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#050714'); g.addColorStop(0.65, '#0b1028'); g.addColorStop(1, '#060918');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    // Drifting storm cloud banks at the top
+    for (let i = 0; i < 6; i++) {
+      const cx = ((W * (i * 0.22) + _t * 14 * (i % 2 === 0 ? 1 : 0.7)) % (W + 300)) - 150;
+      const cy = H * (0.12 + (i % 3) * 0.07);
+      _blob(cx, cy, W * 0.26, _vibe.accent, 0.14);
+    }
+
+    // Expanding raindrop ripples on lower third
+    if (Math.random() < 0.08 && _ripples.length < 10) {
+      _ripples.push({
+        x: W * (0.1 + Math.random() * 0.8),
+        y: H * (0.72 + Math.random() * 0.22),
+        r: 2,
+        maxR: 45 + Math.random() * 60
+      });
+    }
+    ctx.save();
+    for (let i = _ripples.length - 1; i >= 0; i--) {
+      const rp = _ripples[i];
+      rp.r += 0.9 * _pace;
+      const a = (1 - rp.r / rp.maxR) * 0.35;
+      if (a <= 0.01) { _ripples.splice(i, 1); continue; }
+      ctx.strokeStyle = _vibe.accent;
+      ctx.globalAlpha = a;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(rp.x, rp.y, rp.r, rp.r * 0.28, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /* 5. STARS (Dreamy / Cosmic / Rock): 3D Starfield Warp + Spiral Nebula */
+  function _drawStars() {
+    ctx.fillStyle = _vibe.bg[0]; ctx.fillRect(0, 0, W, H);
+
+    // Swirling dual nebula arms
+    for (let arm = 0; arm < 2; arm++) {
+      const ang = _t * 0.16 + arm * Math.PI;
+      const cx = W * 0.5 + Math.cos(ang) * W * 0.14;
+      const cy = H * 0.5 + Math.sin(ang) * H * 0.12;
+      _blob(cx, cy, W * 0.45, arm === 0 ? _vibe.accent : _vibe.accent2, 0.20);
+    }
+
+    // 3D warp starfield flying toward viewer
+    ctx.save();
+    for (const s of _warpStars) {
+      s.z -= 0.0028 * _pace;
+      if (s.z <= 0.02) {
+        s.x = (Math.random() - 0.5) * 2;
+        s.y = (Math.random() - 0.5) * 2;
+        s.z = 1;
+      }
+      const px = W * 0.5 + (s.x / s.z) * W * 0.42;
+      const py = H * 0.5 + (s.y / s.z) * H * 0.42;
+      if (px < -10 || px > W + 10 || py < -10 || py > H + 10) continue;
+      const sz = (1 - s.z) * 2.4;
+      ctx.globalAlpha = (1 - s.z) * 0.8;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(px, py, Math.max(0.4, sz), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /* 6. BUBBLES (Upbeat / Pop): Sunbeam Rays + Iridescent Glass Bubbles */
+  function _drawBubbles() {
+    const [c0, c1, c2] = _vibe.bg;
+    const g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, c0); g.addColorStop(.5, c1 || c0); g.addColorStop(1, c2 || c0);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    _blob(W * 0.3, H * 0.25, W * 0.45, _vibe.accent, 0.22);
+    _blob(W * 0.72, H * 0.7, W * 0.42, _vibe.accent2, 0.18);
+
+    // Floating glass bubbles with specular arc, breathing smoothly on beat
+    ctx.save();
+    for (const b of _bgBubbles) {
+      b.y -= b.vy * (_pace + _beat * 0.6);
+      if (b.y < -0.1) { b.y = 1.1; b.x = Math.random(); }
+      const bx = b.x * W + Math.sin(_t * 0.8 + b.wobble) * 18;
+      const by = b.y * H;
+      const br = b.r * (1 + _beat * 0.18);
+
+      ctx.globalAlpha = 0.22 + _beat * 0.14;
+      ctx.strokeStyle = _vibe.accent2;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.stroke();
+
+      ctx.globalAlpha = 0.06 + _beat * 0.05;
+      ctx.fillStyle = _vibe.accent;
+      ctx.fill();
+
+      // Specular highlight arc
+      ctx.globalAlpha = 0.35 + _beat * 0.15;
+      ctx.strokeStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(bx, by, br * 0.72, -Math.PI * 0.8, -Math.PI * 0.45); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /* 7. PETALS (Romantic / Soul): Velvet Silk Curtains + Warm Bokeh */
+  function _drawPetals() {
+    const [c0, c1, c2] = _vibe.bg;
+    const g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, c0); g.addColorStop(.5, c1 || c0); g.addColorStop(1, c2 || c0);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    // Soft velvet aurora curtains
+    for (let i = 0; i < 4; i++) {
+      const cx = W * (0.2 + i * 0.2) + Math.sin(_t * 0.25 + i * 1.3) * W * 0.08;
+      const cy = H * 0.45 + Math.cos(_t * 0.2 + i) * H * 0.12;
+      _blob(cx, cy, W * 0.32, i % 2 === 0 ? _vibe.accent : _vibe.accent2, 0.20);
+    }
+
+    // Soft floating bokeh discs
+    ctx.save();
+    for (let i = 0; i < 16; i++) {
+      const b = _bgBubbles[i];
+      if (!b) continue;
+      b.y -= b.vy * 0.6 * _pace;
+      if (b.y < -0.1) { b.y = 1.1; b.x = Math.random(); }
+      const bx = b.x * W + Math.sin(_t * 0.5 + b.wobble) * 24;
+      const by = b.y * H;
+      ctx.globalAlpha = 0.09;
+      ctx.fillStyle = i % 2 === 0 ? _vibe.accent : _vibe.accent2;
+      ctx.beginPath(); ctx.arc(bx, by, b.r * 1.1, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  const DRAWERS = {
+    waves: _drawWaves, lightning: _drawLightning,
+    bubbles: _drawBubbles, rain: _drawRain,
+    fire: _drawFire, petals: _drawPetals, stars: _drawStars
+  };
+
+  function draw() {
+    if (!_enabled) { ctx.clearRect(0, 0, W, H); return; }
+    _pace += (_targetPace - _pace) * 0.04;
+    _beat += (_targetBeat - _beat) * 0.11;
+    _t += 0.016 * _pace;
+
+    // Smoothly morph background & accent colors toward target song palette
+    _vibe.accent  = _lerpHex(_vibe.accent,  _targetVibe.accent,  0.045);
+    _vibe.accent2 = _lerpHex(_vibe.accent2, _targetVibe.accent2, 0.045);
+    _vibe.glow    = _lerpHex(_vibe.glow,    _targetVibe.glow,    0.045);
+    _vibe.bg = [
+      _lerpHex(_vibe.bg[0], _targetVibe.bg[0], 0.045),
+      _lerpHex(_vibe.bg[1] || _vibe.bg[0], _targetVibe.bg[1] || _targetVibe.bg[0], 0.045),
+      _lerpHex(_vibe.bg[2] || _vibe.bg[0], _targetVibe.bg[2] || _targetVibe.bg[0], 0.045)
+    ];
+
+    ctx.clearRect(0, 0, W, H);
+    if (_sceneFade < 1 && _prevAnim !== _anim) {
+      _sceneFade = Math.min(1, _sceneFade + 0.022);
+      ctx.save();
+      ctx.globalAlpha = 1;
+      (DRAWERS[_prevAnim] || _drawWaves)();
+      ctx.globalAlpha = _sceneFade;
+      (DRAWERS[_anim] || _drawWaves)();
+      ctx.restore();
+    } else {
+      (DRAWERS[_anim] || _drawWaves)();
+    }
+  }
+
+  function init(c) {
+    canvas = c; ctx = canvas.getContext('2d');
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+    _initSceneObjects();
+    window.addEventListener('resize', () => { W = canvas.width = innerWidth; H = canvas.height = innerHeight; });
+  }
+
+  function applyVibe(v, customPalette) {
+    const base = VIBES[v] || VIBES.dreamy;
+    const next = customPalette ? { ...base, ...customPalette } : base;
+    _targetVibe = {
+      bg: [...(next.bg || base.bg)],
+      accent: next.accent || base.accent,
+      accent2: next.accent2 || base.accent2,
+      glow: next.glow || base.glow
+    };
+    const nextAnim = next.anim || base.anim;
+    if (nextAnim !== _anim) {
+      _prevAnim = _anim;
+      _anim = nextAnim;
+      _sceneFade = 0;
+    }
+    const r = document.documentElement.style;
+    r.setProperty('--lyric-glow', _targetVibe.glow);
+    r.setProperty('--accent', _targetVibe.accent);
+    r.setProperty('--accent2', _targetVibe.accent2);
+  }
+
+  function setEnabled(v) { _enabled = v; }
+  function setPace(p) { _targetPace = Math.max(0.4, Math.min(2.0, p)); }
+  function setBeat(b) { _targetBeat = b || 0; }
+  function setAnim(anim) {
+    if (DRAWERS[anim] && anim !== _anim) {
+      _prevAnim = _anim;
+      _anim = anim;
+      _sceneFade = 0;
+    }
+  }
+
+  return { init, draw, applyVibe, setEnabled, setPace, setBeat, setAnim, getVibe: () => _vibe };
+})();
+
+/* ─────────────────────────────────────────────────────
+   FX ENGINE — Particles + Constellation Lines + Spotlight
+───────────────────────────────────────────────────── */
+const FxEngine = (() => {
+  let canvas, ctx, W, H;
+  const particles = [], shockwaves = [], ambient = [];
+  let _fxMode = 'stardust';
+  let _t = 0;
+
+  // Dynamic overlays driven by active choreography
+  let _constellationPts = []; // [{x,y,alpha,active}]
+  let _spotlightTarget = null; // {x, y}
+  let _reactorMode = 'top_bottom';
+  let _beatEnergy = 0;
+  let _noLyricsActive = false;
+  let _noLyricsBpm = 105;
+  let _lastKick = 0, _lastSnare = 0, _lastHat = 0;
+  let _kickE = 0, _snareE = 0, _hatE = 0;
+  let _sKick = 0, _sSnare = 0, _sHat = 0;
+
+  function setNoLyricsMode(active, bpm = 105) {
+    _noLyricsActive = !!active;
+    _noLyricsBpm = bpm || 105;
+  }
+
+  function _traceFluidBlob(cx, cy, baseR, amp, lobes, phase, pts = 96) {
+    ctx.beginPath();
+    for (let i = 0; i <= pts; i++) {
+      const a = (i / pts) * Math.PI * 2;
+      const r = baseR
+        + Math.sin(a * lobes + phase) * amp
+        + Math.cos(a * (lobes - 2) - phase * 0.7) * (amp * 0.55)
+        + Math.sin(a * (lobes + 3) + phase * 1.3) * (amp * 0.25);
+      const px = cx + Math.cos(a) * r;
+      const py = cy + Math.sin(a) * r;
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  function _drawDancingShapes(t) {
+    if (!_noLyricsActive) return;
+    const now = performance.now();
+    const beatMs = 60000 / Math.max(55, Math.min(180, _noLyricsBpm));
+
+    if (now - _lastKick >= beatMs) {
+      _lastKick = now;
+      _kickE = 1.0;
+      pulseReactor(0.62);
+    }
+    if (now - _lastSnare >= beatMs * 0.5) {
+      _lastSnare = now;
+      if ((Math.floor(now / (beatMs * 0.5)) % 2) === 1) {
+        _snareE = 0.85;
+        pulseReactor(0.32);
+      }
+    }
+    if (now - _lastHat >= beatMs * 0.25) {
+      _lastHat = now;
+      _hatE = 0.65;
+    }
+
+    _kickE *= 0.90;
+    _snareE *= 0.87;
+    _hatE *= 0.82;
+
+    _sKick  += (_kickE  - _sKick)  * 0.14;
+    _sSnare += (_snareE - _sSnare) * 0.16;
+    _sHat   += (_hatE   - _sHat)   * 0.18;
+
+    const accent = document.documentElement.style.getPropertyValue('--accent').trim() || '#1DB954';
+    const accent2 = document.documentElement.style.getPropertyValue('--accent2').trim() || '#a855f7';
+    const cx = W * 0.5, cy = H * 0.49;
+    const baseR = Math.min(W, H) * 0.17;
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+
+    // Layer 1: Outer thick filled fluid aura blob (Kick)
+    const rOuter = baseR * (1.18 + _sKick * 0.28);
+    _traceFluidBlob(cx, cy, rOuter, baseR * (0.14 + _sKick * 0.18), 5, t * 0.9);
+    const gOuter = ctx.createRadialGradient(cx, cy, rOuter * 0.15, cx, cy, rOuter * 1.25);
+    gOuter.addColorStop(0, accent + '55');
+    gOuter.addColorStop(0.55, accent2 + '33');
+    gOuter.addColorStop(1, accent2 + '00');
+    ctx.fillStyle = gOuter;
+    ctx.fill();
+
+    // Layer 2: Thick glowing fluid ribbon ring (Snare)
+    const rMid = baseR * (0.86 + _sSnare * 0.20);
+    _traceFluidBlob(cx, cy, rMid, baseR * (0.10 + _sSnare * 0.14), 6, -t * 1.25);
+    const gRing = ctx.createLinearGradient(cx - rMid, cy - rMid, cx + rMid, cy + rMid);
+    gRing.addColorStop(0, accent);
+    gRing.addColorStop(1, accent2);
+    ctx.strokeStyle = gRing;
+    ctx.lineWidth = Math.max(10, baseR * (0.11 + _sSnare * 0.08));
+    ctx.globalAlpha = 0.42 + _sSnare * 0.35;
+    if (!window.__LV_LOW_END) { ctx.shadowColor = accent; ctx.shadowBlur = 28; }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Layer 3: Thick rounded fluid spectrum capsules orbiting the ring (Hi-Hat + Snare)
+    const bars = 28;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(6, baseR * 0.065);
+    for (let i = 0; i < bars; i++) {
+      const a = (Math.PI * 2 * i / bars) + t * 0.28;
+      const wave = 0.5 + 0.5 * Math.sin(i * 0.65 + t * 3.8);
+      const e = (i % 2 === 0) ? _sKick : _sHat;
+      const rIn = baseR * (1.02 + wave * 0.08);
+      const rOut = rIn + baseR * (0.08 + e * 0.36 * (0.55 + 0.45 * wave));
+      ctx.strokeStyle = i % 2 === 0 ? accent : accent2;
+      ctx.globalAlpha = 0.28 + e * 0.48;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn);
+      ctx.lineTo(cx + Math.cos(a) * rOut, cy + Math.sin(a) * rOut);
+      ctx.stroke();
+    }
+
+    // Layer 4: Inner luminous liquid core orb (Kick + Hi-Hat)
+    const rCore = baseR * (0.48 + _sKick * 0.18 + _sHat * 0.06);
+    _traceFluidBlob(cx, cy, rCore, baseR * (0.06 + _sHat * 0.08), 4, t * 1.6);
+    const gCore = ctx.createRadialGradient(cx - rCore * 0.2, cy - rCore * 0.2, 0, cx, cy, rCore * 1.15);
+    gCore.addColorStop(0, '#ffffffcc');
+    gCore.addColorStop(0.45, accent + 'bb');
+    gCore.addColorStop(1, accent2 + '22');
+    ctx.globalAlpha = 0.65 + _sKick * 0.30;
+    ctx.fillStyle = gCore;
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  const REACTOR_MODES = ['top_bottom', 'sides', 'frame', 'radial_halo', 'bottom_wave', 'corner_lasers'];
+
+  function pulseReactor(v = 0.7) {
+    _beatEnergy = Math.min(1.0, _beatEnergy + v);
+  }
+
+  function setReactorMode(mode) {
+    _reactorMode = mode || 'top_bottom';
+  }
+
+  function _drawReactor(t) {
+    _beatEnergy *= 0.90;
+    BgEngine.setBeat(_beatEnergy);
+    document.documentElement.style.setProperty('--beat-pulse', _beatEnergy.toFixed(3));
+    if (_reactorMode === 'off') return;
+
+    const accent = document.documentElement.style.getPropertyValue('--accent').trim() || '#1DB954';
+    const accent2 = document.documentElement.style.getPropertyValue('--accent2').trim() || '#a855f7';
+    const boost = 0.25 + _beatEnergy * 0.85;
+
+    ctx.save();
+    if (_reactorMode === 'top_bottom') {
+      const bars = 48;
+      const bw = W / bars;
+      for (let i = 0; i < bars; i++) {
+        const wave = 0.3 + 0.7 * Math.abs(Math.sin(i * 0.35 + t * 3.8) * Math.cos(i * 0.18 - t * 2.4));
+        const h = (10 + wave * 54) * boost;
+        const gTop = ctx.createLinearGradient(0, 0, 0, h);
+        gTop.addColorStop(0, accent + 'bb');
+        gTop.addColorStop(1, accent2 + '00');
+        ctx.fillStyle = gTop;
+        ctx.fillRect(i * bw + 2, 0, Math.max(2, bw - 5), h);
+
+        const gBot = ctx.createLinearGradient(0, H, 0, H - h);
+        gBot.addColorStop(0, accent2 + 'bb');
+        gBot.addColorStop(1, accent + '00');
+        ctx.fillStyle = gBot;
+        ctx.fillRect(i * bw + 2, H - h, Math.max(2, bw - 5), h);
+      }
+    } else if (_reactorMode === 'sides') {
+      const bars = 32;
+      const bh = H / bars;
+      for (let i = 0; i < bars; i++) {
+        const wave = 0.3 + 0.7 * Math.abs(Math.sin(i * 0.4 + t * 3.5) * Math.cos(i * 0.21 + t * 2.1));
+        const w = (12 + wave * 68) * boost;
+        const gL = ctx.createLinearGradient(0, 0, w, 0);
+        gL.addColorStop(0, accent + 'bb');
+        gL.addColorStop(1, accent + '00');
+        ctx.fillStyle = gL;
+        ctx.fillRect(0, i * bh + 2, w, Math.max(2, bh - 5));
+
+        const gR = ctx.createLinearGradient(W, 0, W - w, 0);
+        gR.addColorStop(0, accent2 + 'bb');
+        gR.addColorStop(1, accent2 + '00');
+        ctx.fillStyle = gR;
+        ctx.fillRect(W - w, i * bh + 2, w, Math.max(2, bh - 5));
+      }
+    } else if (_reactorMode === 'frame') {
+      const thick = 28 + _beatEnergy * 48;
+      ctx.globalAlpha = 0.22 + _beatEnergy * 0.45;
+      // Top, bottom, left, right edge glow gradients
+      let g = ctx.createLinearGradient(0, 0, 0, thick);
+      g.addColorStop(0, accent); g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, thick);
+
+      g = ctx.createLinearGradient(0, H, 0, H - thick);
+      g.addColorStop(0, accent2); g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g; ctx.fillRect(0, H - thick, W, thick);
+
+      g = ctx.createLinearGradient(0, 0, thick, 0);
+      g.addColorStop(0, accent); g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, thick, H);
+
+      g = ctx.createLinearGradient(W, 0, W - thick, 0);
+      g.addColorStop(0, accent2); g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g; ctx.fillRect(W - thick, 0, thick, H);
+    } else if (_reactorMode === 'radial_halo') {
+      const cx = W * 0.5, cy = H * 0.5;
+      const baseR = Math.min(W, H) * (0.24 + _beatEnergy * 0.04);
+      const count = 64;
+      ctx.lineWidth = 2.5;
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i / count) + t * 0.25;
+        const len = (8 + 38 * Math.abs(Math.sin(i * 0.5 + t * 4.2))) * boost;
+        ctx.strokeStyle = i % 2 === 0 ? accent : accent2;
+        ctx.globalAlpha = 0.25 + _beatEnergy * 0.45;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ang) * baseR, cy + Math.sin(ang) * baseR);
+        ctx.lineTo(cx + Math.cos(ang) * (baseR + len), cy + Math.sin(ang) * (baseR + len));
+        ctx.stroke();
+      }
+    } else if (_reactorMode === 'bottom_wave') {
+      for (let layer = 0; layer < 2; layer++) {
+        ctx.beginPath();
+        ctx.moveTo(0, H);
+        for (let x = 0; x <= W; x += 10) {
+          const amp = (14 + _beatEnergy * 46) * (layer === 0 ? 1 : 0.65);
+          const y = H - 14 - Math.abs(Math.sin(x * 0.012 + t * (3.2 + layer)) * Math.cos(x * 0.005 - t * 1.8)) * amp;
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(W, H);
+        ctx.closePath();
+        ctx.fillStyle = (layer === 0 ? accent : accent2) + (layer === 0 ? '44' : '33');
+        ctx.fill();
+      }
+    } else if (_reactorMode === 'corner_lasers') {
+      ctx.globalCompositeOperation = 'screen';
+      const corners = [[0, 0], [W, 0], [0, H], [W, H]];
+      corners.forEach(([cx, cy], idx) => {
+        const ang = Math.atan2(H * 0.5 - cy, W * 0.5 - cx) + Math.sin(t * 1.6 + idx * 1.5) * 0.45;
+        const len = Math.max(W, H) * (0.45 + _beatEnergy * 0.35);
+        const ex = cx + Math.cos(ang) * len, ey = cy + Math.sin(ang) * len;
+        const lg = ctx.createLinearGradient(cx, cy, ex, ey);
+        lg.addColorStop(0, (idx % 2 === 0 ? accent : accent2) + '55');
+        lg.addColorStop(1, 'transparent');
+        ctx.fillStyle = lg;
+        ctx.globalAlpha = 0.35 + _beatEnergy * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(ex - 40, ey + 40);
+        ctx.lineTo(ex + 40, ey - 40);
+        ctx.closePath();
+        ctx.fill();
+      });
+    }
+    ctx.restore();
+  }
+
+  function _buildAmbient() {
+    ambient.length = 0;
+    const count = _fxMode === 'raindrop' ? 80 : _fxMode === 'bokeh' ? 30 : 110;
+    for (let i = 0; i < count; i++) {
+      ambient.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        r: _fxMode === 'bokeh' ? (8 + Math.random() * 24) : (0.6 + Math.random() * 1.8),
+        vx: _fxMode === 'raindrop' ? 1.2 : (Math.random() - 0.5) * 0.35,
+        vy: _fxMode === 'raindrop' ? (7 + Math.random() * 6) : _fxMode === 'bokeh' ? -(0.25 + Math.random() * 0.5) : -(0.1 + Math.random() * 0.25),
+        alpha: _fxMode === 'bokeh' ? (0.04 + Math.random() * 0.1) : (0.15 + Math.random() * 0.45),
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.4 + Math.random() * 0.9
+      });
+    }
+  }
+
+  function _drawAmbient(t) {
+    const accent = document.documentElement.style.getPropertyValue('--accent').trim() || '#ffffff';
+    for (const s of ambient) {
+      s.x += s.vx; s.y += s.vy;
+      if (s.y < -30) { s.y = H + 20; s.x = Math.random() * W; }
+      if (s.y > H + 30) { s.y = -20; s.x = Math.random() * W; }
+      if (s.x < -30) s.x = W + 20;
+      if (s.x > W + 30) s.x = -20;
+
+      if (_fxMode === 'raindrop') {
+        ctx.strokeStyle = `rgba(150, 185, 255, ${s.alpha * 0.6})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x + s.vx * 2, s.y + 14); ctx.stroke();
+      } else if (_fxMode === 'bokeh') {
+        ctx.save();
+        ctx.globalAlpha = s.alpha * (0.7 + 0.3 * Math.sin(t * s.speed + s.phase));
+        ctx.fillStyle = accent;
+        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.globalAlpha = s.alpha * (0.55 + 0.45 * Math.sin(t * s.speed + s.phase));
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function _drawConstellation() {
+    if (_constellationPts.length < 2) return;
+    const glow = document.documentElement.style.getPropertyValue('--lyric-glow').trim() || '#ffffff';
+    ctx.save();
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < _constellationPts.length - 1; i++) {
+      const a = _constellationPts[i];
+      const b = _constellationPts[i + 1];
+      const alpha = Math.min(a.alpha, b.alpha) * (a.active || b.active ? 0.65 : 0.28);
+      if (alpha < 0.02) continue;
+      ctx.strokeStyle = glow;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function _drawSpotlight() {
+    if (!_spotlightTarget) return;
+    const glow = document.documentElement.style.getPropertyValue('--lyric-glow').trim() || '#ffffff';
+    const { x, y } = _spotlightTarget;
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    // Diagonal volumetric beam from top-center to active word
+    const g = ctx.createLinearGradient(W * 0.5, -40, x, y + 80);
+    g.addColorStop(0, glow + '28');
+    g.addColorStop(0.6, glow + '16');
+    g.addColorStop(1, glow + '00');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.45, -20);
+    ctx.lineTo(W * 0.55, -20);
+    ctx.lineTo(x + 220, y + 120);
+    ctx.lineTo(x - 220, y + 120);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  class Particle {
+    constructor(x, y, vx, vy, color, r, gravity = 0.06, drag = 0.97, shape = 'dot', maxLife = 45) {
+      this.x = x; this.y = y; this.vx = vx; this.vy = vy;
+      this.color = color; this.r = r;
+      this.gravity = gravity; this.drag = drag;
+      this.shape = shape;
+      this.rot = Math.random() * Math.PI * 2;
+      this.drot = (Math.random() - 0.5) * 0.06;
+      this.maxLife = maxLife; this.life = 0;
+    }
+    update() {
+      this.life++;
+      this.x += this.vx; this.y += this.vy;
+      this.vy += this.gravity;
+      this.vx *= this.drag;
+      this.rot += this.drot;
+    }
+    draw() {
+      const a = 1 - this.life / this.maxLife;
+      ctx.save();
+      ctx.globalAlpha = a * 0.85;
+      ctx.fillStyle = this.color;
+      ctx.shadowColor = this.color;
+      ctx.shadowBlur = 10;
+      if (this.shape === 'petal') {
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.rot);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, this.r, this.r * 1.9, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+    get dead() { return this.life >= this.maxLife; }
+  }
+
+  class Shockwave {
+    constructor(x, y, color, maxRFrac = 0.25, speed = 55, doubleRing = true) {
+      this.x = x; this.y = y; this.color = color;
+      this.r = 0; this.maxR = Math.max(W, H) * maxRFrac;
+      this.life = 0; this.maxLife = speed;
+      this.doubleRing = doubleRing;
+    }
+    update() { this.life++; this.r = this.maxR * (this.life / this.maxLife); }
+    draw() {
+      const a = (1 - this.life / this.maxLife) * .42;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = this.color;
+      ctx.lineWidth = 2;
+      ctx.shadowColor = this.color;
+      ctx.shadowBlur = 18;
+      ctx.beginPath(); ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2); ctx.stroke();
+      if (this.doubleRing && this.r > 20) {
+        ctx.globalAlpha = a * .45;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.r * .6, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    get dead() { return this.life >= this.maxLife; }
+  }
+
+  function triggerWordFX(x, y, color) {
+    const c = color || document.documentElement.style.getPropertyValue('--lyric-glow').trim() || '#ffffff';
+
+    if (_fxMode === 'explosion') {
+      for (let i = 0; i < 22; i++) {
+        const ang = (Math.PI * 2 * i / 22) + Math.random() * 0.4;
+        const spd = 2.5 + Math.random() * 5.2;
+        particles.push(new Particle(x, y, Math.cos(ang) * spd, Math.sin(ang) * spd, c, 2.2, 0.08, 0.96, 'dot', 38));
+      }
+      shockwaves.push(new Shockwave(x, y, c, 0.24, 40, true));
+    }
+    else if (_fxMode === 'spark') {
+      for (let i = 0; i < 14; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 1.8 + Math.random() * 4;
+        particles.push(new Particle(x, y, Math.cos(ang) * spd, Math.sin(ang) * spd - 1.2, c, 1.8, 0.04, 0.97, 'dot', 36));
+      }
+      shockwaves.push(new Shockwave(x, y, c, 0.16, 48, false));
+    }
+    else if (_fxMode === 'nebula') {
+      for (let i = 0; i < 10; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 0.6 + Math.random() * 1.6;
+        particles.push(new Particle(x + (Math.random() - 0.5) * 80, y + (Math.random() - 0.5) * 40, Math.cos(ang) * spd, Math.sin(ang) * spd, c, 2.4, -0.01, 0.985, 'dot', 70));
+      }
+    }
+    else if (_fxMode === 'bokeh') {
+      for (let i = 0; i < 5; i++) {
+        const px = x + (Math.random() - 0.5) * 160;
+        const py = y + (Math.random() - 0.5) * 60;
+        particles.push(new Particle(px, py, (Math.random() - 0.5) * 0.8, -(0.5 + Math.random() * 1.1), c, 3 + Math.random() * 5, -0.005, 0.99, 'dot', 75));
+      }
+    }
+    else if (_fxMode === 'raindrop') {
+      shockwaves.push(new Shockwave(x, y, c, 0.13, 88, false));
+    }
+    else if (_fxMode === 'petal') {
+      for (let i = 0; i < 6; i++) {
+        const px = x + (Math.random() - 0.5) * 140;
+        const py = y + (Math.random() - 0.5) * 50;
+        particles.push(new Particle(px, py, (Math.random() - 0.5) * 1.1, 0.3 + Math.random() * 0.8, c, 3.2, 0.008, 0.99, 'petal', 90));
+      }
+    }
+    else {
+      for (let i = 0; i < 8; i++) {
+        const px = x + (Math.random() - 0.5) * 180;
+        const py = y + (Math.random() - 0.5) * 70;
+        particles.push(new Particle(px, py, (Math.random() - 0.5) * 0.7, (Math.random() - 0.5) * 0.7, c, 1.8, 0, 0.985, 'dot', 65));
+      }
+    }
+  }
+
+  function setMode(mode) {
+    if (_fxMode !== mode) {
+      _fxMode = mode || 'stardust';
+      if (W && H) _buildAmbient();
+    }
+  }
+
+  function setConstellationPts(pts) { _constellationPts = pts; }
+  function setSpotlight(pt) { _spotlightTarget = pt; }
+
+  function draw() {
+    _t++;
+    ctx.clearRect(0, 0, W, H);
+    _drawAmbient(_t * 0.016);
+    _drawReactor(_t * 0.016);
+    _drawDancingShapes(_t * 0.016);
+    _drawSpotlight();
+    _drawConstellation();
+
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      shockwaves[i].update(); shockwaves[i].draw();
+      if (shockwaves[i].dead) shockwaves.splice(i, 1);
+    }
+    for (let i = particles.length - 1; i >= 0; i--) {
+      particles[i].update(); particles[i].draw();
+      if (particles[i].dead) particles.splice(i, 1);
+    }
+  }
+
+  function init(c) {
+    canvas = c; ctx = canvas.getContext('2d');
+    W = canvas.width = innerWidth; H = canvas.height = innerHeight;
+    _buildAmbient();
+    window.addEventListener('resize', () => {
+      W = canvas.width = innerWidth; H = canvas.height = innerHeight;
+      _buildAmbient();
+    });
+  }
+
+  return { init, draw, triggerWordFX, setMode, setConstellationPts, setSpotlight, pulseReactor, setReactorMode, setNoLyricsMode, getBeatEnergy: () => _beatEnergy, REACTOR_MODES };
+})();
+
+/* ─────────────────────────────────────────────────────
+   CORONA CANVAS — active word glow overlay
+───────────────────────────────────────────────────── */
+const CoronaEngine = (() => {
+  let canvas, ctx, W, H;
+  let _intensity = 0, _t = 0, _cx = 0.5, _cy = 0.5;
+
+  function init(c) {
+    canvas = c; ctx = canvas.getContext('2d');
+    W = canvas.width = innerWidth; H = canvas.height = innerHeight;
+    window.addEventListener('resize', () => { W = canvas.width = innerWidth; H = canvas.height = innerHeight; });
+  }
+
+  function pulse(v, x = null, y = null) {
+    _intensity = Math.min(1, _intensity + v);
+    if (x !== null && W) _cx = x / W;
+    if (y !== null && H) _cy = y / H;
+  }
+
+  function draw() {
+    _t++;
+    _intensity *= 0.93;
+    ctx.clearRect(0, 0, W, H);
+    if (_intensity < 0.01) return;
+
+    const glow = document.documentElement.style.getPropertyValue('--lyric-glow').trim() || '#ffffff';
+    const p = .5 + .5 * Math.sin(_t * .08);
+    const alpha = _intensity * (.26 + p * .12);
+    const r = Math.min(W, H) * .25 * (1 + p * .08);
+    const cx = _cx * W, cy = _cy * H;
+
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, glow + '55');
+    g.addColorStop(0.5, glow + '22');
+    g.addColorStop(1, glow + '00');
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.globalCompositeOperation = 'screen';
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
+  return { init, draw, pulse };
+})();
+
+/* ─────────────────────────────────────────────────────
+   WORD UNIVERSE — 8 Seeded Genre Choreographies
+───────────────────────────────────────────────────── */
+class WordUniverse {
+  constructor(container) {
+    this.container = container;
+    this.words = [];
+    this.activeIdx = -1;
+    this._prevActive = -1;
+    this.W = innerWidth;
+    this.H = innerHeight;
+    this.showAll = true;
+    this.baseSize = 100;
+    this.motion = VIBES.dreamy.motion;
+    this.choreo = 'constellation';
+    this.seed = 12345;
+    this._t = 0;
+    this._beatScale = 1;
+    this._beatTarget = 1;
+    this._sectionEnergy = 'medium';
+    this._lastShiftAt = 0;
+    this.autoEvolve = true;
+    this.onSectionChange = null;
+    window.addEventListener('resize', () => {
+      this.W = innerWidth;
+      this.H = innerHeight;
+      this._layoutBookRows();
+    });
+  }
+
+  setConfig({ motion, choreo, seed, autoEvolve = true }) {
+    this.motion = motion || VIBES.dreamy.motion;
+    this.choreo = choreo || 'constellation';
+    this.seed = seed || 12345;
+    this.autoEvolve = autoEvolve;
+  }
+
+  _getEffSize() {
+    const screenScale = Math.max(0.50, Math.min(1.35, Math.min(this.W * 0.72, this.H) / 860));
+    return this.baseSize * screenScale;
+  }
+
+  _layoutBookRows() {
+    if (!this.words.length) return;
+    const W = this.W, H = this.H;
+    const effSize = this._getEffSize();
+    const emSize = Math.max(15, Math.min(effSize * 0.42, W * 0.036, H * 0.055));
+    const maxLineEm = Math.max(10, (W * 0.82) / emSize);
+
+    const linesMap = new Map();
+    for (const wo of this.words) {
+      if (!linesMap.has(wo.lineIdx)) linesMap.set(wo.lineIdx, []);
+      linesMap.get(wo.lineIdx).push(wo);
+    }
+
+    let globalRow = 0;
+    for (const lineWords of linesMap.values()) {
+      let rowWords = [];
+      let rowEm = 0;
+
+      const flushRow = () => {
+        if (!rowWords.length) return;
+        let cur = -rowEm * 0.5;
+        for (const item of rowWords) {
+          item.w.bookOffsetEm = cur + item.em * 0.5;
+          item.w.visualRow = globalRow;
+          cur += item.em;
+        }
+        globalRow++;
+        rowWords = [];
+        rowEm = 0;
+      };
+
+      for (const w of lineWords) {
+        const wEm = Math.max(2.0, w.text.length * 0.78 + 1.35);
+        if (rowWords.length > 0 && (rowEm + wEm > maxLineEm || rowWords.length >= 5)) {
+          flushRow();
+        }
+        rowWords.push({ w, em: wEm });
+        rowEm += wEm;
+      }
+      flushRow();
+    }
+  }
+
+  load(flatWords) {
+    this.container.innerHTML = '';
+    this.words = [];
+    this.activeIdx = -1;
+    this._prevActive = -1;
+    FxEngine.setConstellationPts([]);
+    FxEngine.setSpotlight(null);
+
+    const rng = makeRng(this.seed);
+    const W = this.W, H = this.H;
+    for (let i = 0; i < flatWords.length; i++) {
+      const fw = flatWords[i];
+      const wo = new WordObj(fw.word, i, fw.time, W, H, rng, fw.lineIdx ?? 0, fw.wordInLine ?? 0, fw.lineLen ?? 1);
+      this.container.appendChild(wo.el);
+      this.words.push(wo);
+    }
+
+    this._layoutBookRows();
+  }
+
+  beat(intensity) {
+    this._beatTarget = 1 + intensity * (this.motion.punch || 0.05);
+    CoronaEngine.pulse(intensity * 0.4);
+  }
+
+  update(positionSec) {
+    this._t++;
+    this._beatScale += (this._beatTarget - this._beatScale) * 0.2;
+    this._beatTarget += (1 - this._beatTarget) * 0.08;
+
+    let ai = -1;
+    for (let i = 0; i < this.words.length; i++) {
+      if (this.words[i].time <= positionSec) ai = i;
+      else break;
+    }
+
+    const activeWord = ai >= 0 ? this.words[ai] : null;
+    const nextWord = (ai >= 0 && ai + 1 < this.words.length) ? this.words[ai + 1] : null;
+    const wordDur = activeWord && nextWord
+      ? Math.max(0.24, Math.min(2.6, nextWord.time - activeWord.time))
+      : 0.65;
+    const paceFactor = Math.max(0.55, Math.min(1.35, 0.58 / wordDur));
+    BgEngine.setPace(paceFactor);
+
+    if (ai !== this._prevActive && ai >= 0) {
+      this._prevActive = ai;
+      this._beatTarget = 1 + (this.motion.punch || 0.05);
+      const fxX = activeWord ? activeWord.x : this.W / 2;
+      const fxY = activeWord ? activeWord.y : this.H / 2;
+      FxEngine.triggerWordFX(fxX, fxY);
+      FxEngine.pulseReactor(0.75);
+      CoronaEngine.pulse(0.65, fxX, fxY);
+    }
+
+    this.activeIdx = ai;
+
+    // Mid-song section energy detection (rolling 8-second window)
+    if (this.autoEvolve && this.words.length > 6 && (Date.now() - this._lastShiftAt > 9000)) {
+      let count8s = 0;
+      for (let i = 0; i < this.words.length; i++) {
+        const wt = this.words[i].time;
+        if (wt >= positionSec - 4 && wt <= positionSec + 4) count8s++;
+        else if (wt > positionSec + 4) break;
+      }
+      const localWpm = (count8s / 8) * 60;
+      const energy = localWpm < 75 ? 'calm' : localWpm > 140 ? 'intense' : 'medium';
+      if (energy !== this._sectionEnergy) {
+        this._sectionEnergy = energy;
+        this._lastShiftAt = Date.now();
+        if (typeof this.onSectionChange === 'function') this.onSectionChange(energy);
+      }
+    }
+
+    const W = this.W, H = this.H, t = this._t, bs = this._beatScale;
+    const show = this.showAll;
+    const choreo = this.choreo;
+    const activeLineIdx = activeWord ? activeWord.lineIdx : -1;
+    const activeVisualRow = activeWord ? (activeWord.visualRow ?? 0) : 0;
+    const effSize = this._getEffSize();
+
+    for (let i = 0; i < this.words.length; i++) {
+      const wo = this.words[i];
+      const dist = i - ai;
+      wo.update(dist, t, W, H, bs, show, effSize, this.motion, choreo, this.seed, paceFactor, activeLineIdx, activeVisualRow);
+    }
+
+    // Gentle damped separation for visible words (skip ig_story which has exact book-grid spacing)
+    if (choreo !== 'ig_story') {
+      const vis = [];
+      for (let i = 0; i < this.words.length; i++) {
+        const w = this.words[i];
+        if (w.alpha > 0.04 && w.sz > 4) vis.push(w);
+      }
+      for (let i = 0; i < vis.length; i++) {
+        const a = vis[i];
+        const aw = Math.max(36, a.text.length * a.sz * 0.54 + 18);
+        const ah = Math.max(20, a.sz * 1.12 + 12);
+        for (let j = i + 1; j < vis.length; j++) {
+          const b = vis[j];
+          const bw = Math.max(36, b.text.length * b.sz * 0.54 + 18);
+          const bh = Math.max(20, b.sz * 1.12 + 12);
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const ox = (aw + bw) * 0.5 - Math.abs(dx);
+          const oy = (ah + bh) * 0.5 - Math.abs(dy);
+          if (ox > 0 && oy > 0) {
+            const aPinned = a.idx === ai;
+            const bPinned = b.idx === ai;
+            const signX = dx >= 0 ? 1 : -1;
+            const signY = dy >= 0 ? 1 : -1;
+            if (ox < oy) {
+              const nudge = Math.min(10, ox * 0.14);
+              if (aPinned) b.x += signX * nudge;
+              else if (bPinned) a.x -= signX * nudge;
+              else { a.x -= signX * nudge * 0.5; b.x += signX * nudge * 0.5; }
+            } else {
+              const nudge = Math.min(10, oy * 0.14);
+              if (aPinned) b.y += signY * nudge;
+              else if (bPinned) a.y -= signY * nudge;
+              else { a.y -= signY * nudge * 0.5; b.y += signY * nudge * 0.5; }
+            }
+          }
+        }
+      }
+      for (let i = 0; i < vis.length; i++) {
+        const w = vis[i];
+        if (w.idx === ai) continue;
+        w.x = Math.max(70, Math.min(W - 70, w.x));
+        w.y = Math.max(75, Math.min(H - 75, w.y));
+      }
+    }
+
+    // Update canvas overlays for Constellation & Stage Spotlight
+    if (choreo === 'constellation' && ai >= 0) {
+      const pts = [];
+      for (let k = Math.max(0, ai - 5); k <= Math.min(this.words.length - 1, ai + 6); k++) {
+        const w = this.words[k];
+        if (w.alpha > 0.03) pts.push({ x: w.x, y: w.y, alpha: w.alpha, active: k === ai });
+      }
+      FxEngine.setConstellationPts(pts);
+    } else {
+      FxEngine.setConstellationPts([]);
+    }
+
+    if (choreo === 'spotlight_stage' && activeWord) {
+      FxEngine.setSpotlight({ x: activeWord.x, y: activeWord.y });
+    } else {
+      FxEngine.setSpotlight(null);
+    }
+  }
+
+  render() {
+    for (const wo of this.words) wo.render(this.motion, this.choreo);
+  }
+}
+
+class WordObj {
+  constructor(text, idx, time, W, H, rng, lineIdx = 0, wordInLine = 0, lineLen = 1) {
+    this.text = text;
+    this.idx = idx;
+    this.time = time;
+    this.lineIdx = lineIdx;
+    this.wordInLine = wordInLine;
+    this.lineLen = lineLen;
+
+    // Seeded deterministic coordinates
+    this.r1 = rng();
+    this.r2 = rng();
+    this.r3 = rng();
+
+    this.ambX = W * 0.12 + this.r1 * W * 0.76;
+    this.ambY = H * 0.14 + this.r2 * H * 0.72;
+
+    this.x = this.ambX;
+    this.y = this.ambY;
+    this.vx = 0; this.vy = 0;
+
+    this.sz = 0;
+    this.alpha = 0;
+    this.blur = 3;
+    this.glow = 0;
+    this.baseTilt = (this.r3 - 0.5) * 2;
+    this.rot = this.baseTilt * 10;
+    this._vis = false;
+
+    this._ph = this.r1 * Math.PI * 2;
+    this._dax = 18 + this.r2 * 45;
+    this._day = 12 + this.r3 * 35;
+
+    this.el = document.createElement('div');
+    this.el.className = 'fw';
+    this.el.textContent = text;
+  }
+
+  update(dist, t, W, H, beatScale, showAll, baseSize, motion, choreo, seed, paceFactor = 1, activeLineIdx = -1, activeVisualRow = 0) {
+    const sameLine = activeLineIdx >= 0 && this.lineIdx === activeLineIdx;
+    if (!sameLine && Math.abs(dist) > 20 && dist !== 0) {
+      this.alpha += (0 - this.alpha) * 0.12;
+      return;
+    }
+
+    const tf = t * 0.016 * Math.min(1.4, Math.max(0.6, paceFactor));
+    let tx = W / 2, ty = H / 2, tSz = 0, tAlpha = 0, tBlur = 0, tGlow = 0, tRot = 0;
+    let sk = motion.sk || 0.14;
+
+    /* ── 1. KINETIC SLAM (Rap / Hip-Hop) ───────────────────── */
+    if (choreo === 'kinetic_slam') {
+      const side = (this.idx % 2 === 0) ? -1 : 1;
+      if (dist === 0) {
+        tx = W / 2 + (this.r1 - 0.5) * W * 0.06;
+        ty = H / 2 + (this.r2 - 0.5) * H * 0.06;
+        tSz = baseSize * 1.08 * beatScale;
+        tAlpha = 1; tBlur = 0; tGlow = 1; tRot = this.baseTilt * 3; sk = 0.34;
+      } else if (dist > 0 && dist <= 3) {
+        tx = W / 2 + side * (W * 0.25 + dist * 60);
+        ty = H / 2 + (dist - 1.5) * H * 0.14;
+        tSz = baseSize * (0.45 - dist * 0.08);
+        tAlpha = 0.55 - dist * 0.12; tBlur = dist * 0.5; tRot = side * 12; sk = 0.18;
+      } else if (dist < 0 && dist >= -4) {
+        tx = W / 2 - side * (W * 0.22 + Math.abs(dist) * 90);
+        ty = H / 2 + dist * H * 0.12;
+        tSz = baseSize * 0.35; tAlpha = Math.max(0, 0.45 + dist * 0.11); tBlur = 1.5; tRot = -side * 15; sk = 0.22;
+      }
+    }
+
+    /* ── 2. CONSTELLATION (Dreamy / Indie / Rock) ─────────── */
+    else if (choreo === 'constellation') {
+      const starX = W * 0.15 + ((this.idx * 137 + seed) % 100) / 100 * W * 0.7;
+      const starY = H * 0.18 + ((this.idx * 251 + seed) % 100) / 100 * H * 0.64;
+      const driftX = Math.sin(tf * 0.5 + this._ph) * 14;
+      const driftY = Math.cos(tf * 0.4 + this._ph) * 12;
+
+      if (dist === 0) {
+        tx = starX * 0.45 + W * 0.5 * 0.55;
+        ty = starY * 0.45 + H * 0.5 * 0.55;
+        tSz = baseSize * 0.92 * beatScale;
+        tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.09;
+      } else if (Math.abs(dist) <= 6) {
+        tx = starX + driftX; ty = starY + driftY;
+        const fade = Math.max(0.15, 1 - Math.abs(dist) * 0.14);
+        tSz = baseSize * (dist === 1 ? 0.42 : 0.22);
+        tAlpha = showAll ? fade * 0.75 : (Math.abs(dist) <= 2 ? fade : 0);
+        tBlur = Math.abs(dist) > 2 ? 0.8 : 0;
+        tGlow = dist === 1 ? 0.35 : 0.05;
+        tRot = 0; sk = 0.06;
+      }
+    }
+
+    /* ── 3. WAVE RIBBON (Chill / Lo-Fi / R&B) ─────────────── */
+    else if (choreo === 'wave_ribbon') {
+      const xOffset = dist * (W * 0.16);
+      const waveY = H * 0.5 + Math.sin(tf * 1.2 + dist * 0.8 + this._ph * 0.2) * (H * 0.14);
+      if (Math.abs(dist) <= 5) {
+        tx = W * 0.5 + xOffset;
+        ty = waveY;
+        if (dist === 0) {
+          tSz = baseSize * 0.92 * beatScale;
+          tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.11;
+        } else {
+          const proximity = 1 - Math.abs(dist) / 5.5;
+          tSz = baseSize * (0.2 + proximity * 0.35);
+          tAlpha = proximity * 0.75;
+          tBlur = Math.abs(dist) > 2 ? 1 : 0;
+          tGlow = dist === 1 ? 0.25 : 0;
+          tRot = Math.cos(tf * 1.2 + dist * 0.8) * 6;
+          sk = 0.09;
+        }
+      }
+    }
+
+    /* ── 4. RAINDROP DRIFT (Sad / Ballad / Folk) ──────────── */
+    else if (choreo === 'rain_drop') {
+      const colX = W * 0.2 + ((this.idx * 173 + seed) % 100) / 100 * W * 0.6;
+      const dropX = W * 0.5 + (colX - W * 0.5) * 0.35;
+      if (dist === 0) {
+        tx = dropX;
+        ty = H * 0.48;
+        tSz = baseSize * 0.88 * beatScale;
+        tAlpha = 1; tBlur = 0; tGlow = 0.9; tRot = 0; sk = 0.08;
+      } else if (dist > 0 && dist <= 4) {
+        tx = dropX;
+        ty = H * 0.16 + (4 - dist) * H * 0.06;
+        tSz = baseSize * (0.34 - dist * 0.05);
+        tAlpha = 0.55 - dist * 0.1; tBlur = dist * 0.5; tRot = 0; sk = 0.06;
+      } else if (dist < 0 && dist >= -5) {
+        tx = dropX;
+        ty = H * 0.48 + Math.abs(dist) * H * 0.09;
+        tSz = baseSize * Math.max(0.16, 0.44 + dist * 0.06);
+        tAlpha = Math.max(0, 0.48 + dist * 0.09);
+        tBlur = Math.abs(dist) * 0.9; tRot = 0; sk = 0.06;
+      }
+    }
+
+    /* ── 5. ORBITAL VORTEX (EDM / Dance / Synthwave) ──────── */
+    else if (choreo === 'orbital_vortex') {
+      if (dist === 0) {
+        tx = W / 2; ty = H / 2;
+        tSz = baseSize * 1.05 * beatScale;
+        tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.24;
+      } else if (Math.abs(dist) <= 9) {
+        const angle = tf * 0.9 + dist * 0.72 + (seed % 6);
+        const radius = (Math.abs(dist) * 0.055 + 0.14) * Math.min(W, H);
+        tx = W / 2 + Math.cos(angle) * radius * 1.45;
+        ty = H / 2 + Math.sin(angle) * radius * 0.85;
+        const fade = 1 - Math.abs(dist) / 10;
+        tSz = baseSize * (0.14 + fade * 0.36);
+        tAlpha = fade * 0.8;
+        tBlur = Math.abs(dist) > 3 ? 1 : 0;
+        tGlow = Math.abs(dist) === 1 ? 0.3 : 0;
+        tRot = (Math.sin(angle) * 14);
+        sk = 0.15;
+      }
+    }
+
+    /* ── 6. STAGE SPOTLIGHT (Rock / Soul / Classic) ───────── */
+    else if (choreo === 'spotlight_stage') {
+      const stageX = W * 0.22 + ((this.idx % 5) / 4) * W * 0.56;
+      const stageY = H * 0.38 + ((this.idx % 3) - 1) * H * 0.12;
+      if (dist === 0) {
+        tx = stageX; ty = stageY;
+        tSz = baseSize * 0.96 * beatScale;
+        tAlpha = 1; tBlur = 0; tGlow = 1; tRot = this.baseTilt * 4; sk = 0.14;
+      } else if (Math.abs(dist) <= 4) {
+        tx = stageX; ty = stageY + (dist < 0 ? 45 : -30);
+        tSz = baseSize * (dist === 1 ? 0.42 : 0.22);
+        tAlpha = Math.max(0.1, 0.5 - Math.abs(dist) * 0.1);
+        tBlur = Math.abs(dist) * 0.8; tRot = this.baseTilt * 5; sk = 0.08;
+      }
+    }
+
+    /* ── 7. LANTERN BLOOM (Romantic / Pop / Happy) ────────── */
+    else if (choreo === 'bloom_float') {
+      const swayX = Math.sin(tf * 0.7 + this._ph) * 24;
+      const swayY = Math.cos(tf * 0.5 + this._ph) * 16;
+      const lanternX = W * 0.5 + (this.ambX - W * 0.5) * 0.38 + swayX;
+      if (dist === 0) {
+        tx = W / 2 + swayX * 0.3; ty = H / 2 + swayY * 0.3;
+        tSz = baseSize * 0.96 * beatScale;
+        tAlpha = 1; tBlur = 0; tGlow = 1; tRot = swayX * 0.1; sk = 0.1;
+      } else if (dist > 0 && dist <= 5) {
+        tx = this.ambX + swayX; ty = this.ambY + swayY + dist * 20;
+        tSz = baseSize * (0.42 - dist * 0.06);
+        tAlpha = showAll ? (0.65 - dist * 0.1) : (dist <= 2 ? 0.5 : 0);
+        tBlur = dist * 0.4; tRot = this.baseTilt * 8; sk = 0.07;
+      } else if (dist < 0 && dist >= -5) {
+        // Float smoothly upward from center like sky lanterns (no horizontal teleport)
+        tx = lanternX; ty = H * 0.5 + dist * H * 0.085;
+        tSz = baseSize * Math.max(0.16, 0.44 + dist * 0.05);
+        tAlpha = Math.max(0, 0.50 + dist * 0.09);
+        tBlur = Math.abs(dist) * 0.5; tRot = swayX * 0.15; sk = 0.07;
+      }
+    }
+
+    /* ── 8. GLITCH PULSE (Phonk / Electro / Alt) ──────────── */
+    else if (choreo === 'typewriter_glitch') {
+      if (dist === 0) {
+        const jitterX = (Math.random() < 0.18) ? (Math.random() - 0.5) * 14 : 0;
+        const jitterY = (Math.random() < 0.18) ? (Math.random() - 0.5) * 8 : 0;
+        tx = W / 2 + jitterX; ty = H / 2 + jitterY;
+        tSz = baseSize * 1.02 * beatScale;
+        tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.32;
+      } else if (Math.abs(dist) <= 4) {
+        tx = W / 2 + (dist > 0 ? (dist % 2 === 0 ? -1 : 1) * (W * 0.22) : 0);
+        ty = H / 2 + dist * H * 0.11;
+        tSz = baseSize * Math.max(0.18, 0.38 - Math.abs(dist) * 0.04);
+        tAlpha = Math.max(0, 0.55 - Math.abs(dist) * 0.12);
+        tBlur = 0; tRot = 0; sk = 0.14;
+      }
+    }
+
+    /* ── 9. KARAOKE SWEEP (Clean, zero-shake horizontal phrase) ─ */
+    else if (choreo === 'karaoke_sweep') {
+      if (Math.abs(dist) <= 3) {
+        const spacingX = Math.max(W * 0.19, Math.min(W * 0.25, baseSize * 2.5));
+        tx = W / 2 + dist * spacingX;
+        ty = H * 0.5;
+        if (dist === 0) {
+          tSz = Math.min(baseSize * 0.66, W * 0.055);
+          tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.14;
+        } else {
+          tSz = Math.min(baseSize * 0.46, W * 0.04);
+          tAlpha = dist < 0 ? 0.65 : 0.28;
+          tBlur = 0; tGlow = dist < 0 ? 0.2 : 0; tRot = 0; sk = 0.14;
+        }
+      }
+    }
+
+    /* ── 10. HORIZON GLIDE (Calm 3-lane cloud drift) ──────── */
+    else if (choreo === 'horizon_glide') {
+      if (Math.abs(dist) <= 6) {
+        const lane = (this.idx % 3) - 1; // -1, 0, +1
+        tx = W * 0.5 + dist * (W * 0.135);
+        ty = H * 0.5 + (dist === 0 ? 0 : lane * H * 0.14);
+        if (dist === 0) {
+          tSz = baseSize * 0.72;
+          tAlpha = 1; tBlur = 0; tGlow = 0.9; tRot = 0; sk = 0.09;
+        } else {
+          const prox = 1 - Math.abs(dist) / 7;
+          tSz = baseSize * (0.28 + prox * 0.22);
+          tAlpha = prox * 0.65;
+          tBlur = Math.abs(dist) > 3 ? 1 : 0; tGlow = 0; tRot = 0; sk = 0.07;
+        }
+      }
+    }
+
+    /* ── 11. POETIC STACK (Left-aligned living book page) ─── */
+    else if (choreo === 'typewriter_stack') {
+      if (dist >= -5 && dist <= 2) {
+        const col = this.idx % 4;
+        const row = dist;
+        tx = W * 0.26 + col * (W * 0.16);
+        ty = H * 0.48 + row * (H * 0.075);
+        if (dist === 0) {
+          tSz = baseSize * 0.62;
+          tAlpha = 1; tBlur = 0; tGlow = 0.95; tRot = 0; sk = 0.12;
+        } else if (dist < 0) {
+          tSz = baseSize * 0.44;
+          tAlpha = Math.max(0.12, 0.65 + dist * 0.11);
+          tBlur = 0; tGlow = 0.15; tRot = 0; sk = 0.10;
+        } else {
+          tSz = baseSize * 0.40;
+          tAlpha = 0.22;
+          tBlur = 0.8; tGlow = 0; tRot = 0; sk = 0.10;
+        }
+      }
+    }
+
+    /* ── 12. IG STORY POP (Responsive vertical book-style lines, zero overlap) ─ */
+    else if (choreo === 'ig_story') {
+      const rowDiff = (this.visualRow ?? 0) - activeVisualRow;
+      const emSize = Math.max(15, Math.min(baseSize * 0.42, W * 0.036, H * 0.055));
+      tx = W * 0.5 + (this.bookOffsetEm || 0) * emSize;
+      ty = H * 0.56 + rowDiff * Math.max(44, H * 0.105);
+      tRot = 0; tBlur = 0; sk = 0.085;
+
+      if (dist > 0) {
+        this.x = tx; this.y = ty; this.sz = emSize;
+        tSz = emSize; tAlpha = 0; tGlow = 0;
+      } else if (dist === 0) {
+        tSz = emSize * 1.08;
+        tAlpha = 1;
+        tGlow = 0.92;
+      } else if (rowDiff >= -3 && rowDiff <= 0) {
+        tSz = emSize;
+        tAlpha = rowDiff === 0 ? 0.92 : rowDiff === -1 ? 0.60 : rowDiff === -2 ? 0.32 : 0.14;
+        tGlow = rowDiff === 0 ? 0.32 : 0.04;
+      } else {
+        tSz = emSize;
+        tAlpha = 0;
+        tGlow = 0;
+      }
+    }
+
+    // Same-line readability guarantee: keep all words in the current line
+    // crisp, unblurred, and easy to read across every animation!
+    if (sameLine && dist !== 0 && choreo !== 'ig_story') {
+      tBlur = 0;
+      if (dist < 0) {
+        tAlpha = Math.max(tAlpha, 0.80);
+        tSz = Math.max(tSz, baseSize * 0.44);
+        tGlow = Math.max(tGlow, 0.22);
+      } else {
+        tAlpha = Math.max(tAlpha, 0.46);
+        tSz = Math.max(tSz, baseSize * 0.36);
+      }
+    }
+
+    // Center safe-zone repulsion ONLY for far upcoming ambient words (dist >= 2)
+    // so active/exiting words (dist <= 1) never jump abruptly after leaving center
+    if (dist >= 2 && !sameLine && choreo !== 'ig_story' && choreo !== 'karaoke_sweep' && choreo !== 'wave_ribbon' && choreo !== 'horizon_glide' && choreo !== 'typewriter_stack') {
+      const dxC = tx - W * 0.5;
+      const dyC = ty - H * 0.5;
+      if (Math.abs(dxC) < W * 0.22 && Math.abs(dyC) < H * 0.14) {
+        ty = dyC >= 0 ? H * 0.5 + H * 0.16 : H * 0.5 - H * 0.16;
+      }
+    }
+
+    this._z = dist === 0 ? 100 : (Math.abs(dist) === 1 ? 50 : Math.max(1, 30 - Math.abs(dist)));
+
+    // Finished words (dist < 0) ALWAYS use smooth exponential easing so they glide out cleanly without bouncing/jumping
+    const scaledSk = Math.min(0.28, sk * paceFactor);
+    if (motion.smooth || dist < 0) {
+      const ease = Math.min(0.13, scaledSk);
+      this.x += (tx - this.x) * ease;
+      this.y += (ty - this.y) * ease;
+      this.vx = 0; this.vy = 0;
+    } else {
+      const damp = motion.damp || 0.80;
+      const fx = (tx - this.x) * scaledSk, fy = (ty - this.y) * scaledSk;
+      this.vx = (this.vx + fx) * damp;
+      this.vy = (this.vy + fy) * damp;
+      this.x += this.vx; this.y += this.vy;
+    }
+
+    const lp = dist === 0 ? Math.min(0.18, scaledSk * 1.1) : Math.min(0.13, 0.08 * paceFactor);
+    const lpAlpha = choreo === 'ig_story' ? (dist === 0 ? 0.16 : 0.045) : lp;
+    this.sz += (tSz - this.sz) * lp;
+    this.alpha += (tAlpha - this.alpha) * lpAlpha;
+    this.blur += (tBlur - this.blur) * Math.min(0.16, 0.10 * paceFactor);
+    this.glow += (tGlow - this.glow) * lp;
+    this.rot += (tRot - this.rot) * Math.min(0.15, 0.08 * paceFactor);
+  }
+
+  render(motion, choreo) {
+    if (this.alpha < 0.012 || this.sz < 2) {
+      if (this._vis) { this.el.style.display = 'none'; this._vis = false; }
+      return;
+    }
+    if (!this._vis) { this.el.style.display = 'block'; this._vis = true; }
+
+    const glow = document.documentElement.style.getPropertyValue('--lyric-glow').trim() || '#ffffff';
+    const beat = FxEngine.getBeatEnergy ? FxEngine.getBeatEnergy() : 0;
+    const effGlow = Math.min(1.4, this.glow + (this.glow > 0.5 ? beat * 0.45 : beat * 0.12));
+
+    let shadow = 'none';
+    if (choreo === 'typewriter_glitch' && this.glow > 0.5) {
+      shadow = `-4px 0 #00ffea, 4px 0 #ff0055, 0 0 ${Math.round(30 + beat * 30)}px ${glow}`;
+    } else if (effGlow > .05) {
+      const g1 = Math.round(Math.min(1, effGlow) * 255).toString(16).padStart(2, '0');
+      const g2 = Math.round(Math.min(1, effGlow) * 140).toString(16).padStart(2, '0');
+      const g3 = Math.round(Math.min(1, effGlow) * 75).toString(16).padStart(2, '0');
+      shadow = [
+        `0 0 ${Math.round(18 * effGlow)}px ${glow}${g1}`,
+        `0 0 ${Math.round(46 * effGlow)}px ${glow}${g2}`,
+        `0 0 ${Math.round(95 * effGlow)}px ${glow}${g3}`
+      ].join(',');
+    }
+
+    const upper = motion?.upper ? 'uppercase' : 'none';
+    const spacing = motion?.spacing || '-0.03em';
+    const fontOverride = document.documentElement.style.getPropertyValue('--lyric-font-override').trim();
+    const fontFam = (fontOverride && fontOverride !== 'auto') ? fontOverride : (motion?.font || "'Inter', 'Space Grotesk', sans-serif");
+    const fontWt = motion?.weight || 900;
+    const fontSt = motion?.italic ? 'italic' : 'normal';
+
+    const blurStr = (window.__LV_LOW_END || this.blur < 0.15) ? 'none' : `blur(${this.blur.toFixed(1)}px)`;
+
+    const customColor = document.documentElement.style.getPropertyValue('--lyric-text-color').trim();
+    const textCol = customColor && customColor !== 'auto'
+      ? customColor
+      : (this.glow > .55 ? '#ffffff' : 'rgba(255,255,255,' + (0.45 + this.glow * .55) + ')');
+
+    this.el.style.cssText =
+      `left:${this.x}px;top:${this.y}px;` +
+      `z-index:${this._z || 10};` +
+      `font-family:${fontFam};` +
+      `font-weight:${fontWt};` +
+      `font-style:${fontSt};` +
+      `font-size:${this.sz}px;` +
+      `letter-spacing:${spacing};` +
+      `text-transform:${upper};` +
+      `opacity:${Math.min(1, this.alpha)};` +
+      `transform:translate(-50%,-50%) rotate(${this.rot}deg);` +
+      `filter:${blurStr};` +
+      `text-shadow:${shadow};` +
+      `color:${textCol};` +
+      `display:block;`;
+  }
+}
+
+/* ─────────────────────────────────────────────────────
+   ALBUM ART VIBE & COLOR EXTRACTOR
+───────────────────────────────────────────────────── */
+function _rgbToHex(r, g, b) {
+  return '#' + [r, g, b].map(x => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0')).join('');
+}
+
+function _rgbToHsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  let h = 0, s = 0, l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case r: h = ((g - b) / d + (g < b ? 6 : 0)) / 6; break;
+      case g: h = ((b - r) / d + 2) / 6; break;
+      case b: h = ((r - g) / d + 4) / 6; break;
+    }
+  }
+  return [h * 360, s, l];
+}
+
+function extractVibeFromImage(imageUrl) {
+  return new Promise((resolve) => {
+    if (!imageUrl) return resolve({ vibe: 'dreamy', palette: null });
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = 24; c.height = 24;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0, 24, 24);
+        const data = ctx.getImageData(0, 0, 24, 24).data;
+
+        let bestSat = -1, domR = 29, domG = 185, domB = 84;
+        let secR = 168, secG = 85, secB = 247;
+        let avgL = 0, count = 0;
+
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          const [, s, l] = _rgbToHsl(r, g, b);
+          avgL += l; count++;
+          const score = s * (1 - Math.abs(l - 0.55) * 1.4);
+          if (score > bestSat && l > 0.15 && l < 0.85) {
+            secR = domR; secG = domG; secB = domB;
+            domR = r; domG = g; domB = b;
+            bestSat = score;
+          }
+        }
+        avgL /= Math.max(1, count);
+        const [hue, sat, domL] = _rgbToHsl(domR, domG, domB);
+
+        let vibe = 'dreamy';
+        if (sat < 0.14 && avgL < 0.20) vibe = 'sad';
+        else if (hue >= 340 || hue < 22) vibe = domL > 0.45 ? 'rap' : 'romantic';
+        else if (hue >= 22 && hue < 65) vibe = 'happy';
+        else if (hue >= 65 && hue < 165) vibe = 'happy';
+        else if (hue >= 165 && hue < 245) vibe = 'chill';
+        else if (hue >= 245 && hue < 310) vibe = sat > 0.52 ? 'energetic' : 'dreamy';
+        else vibe = 'romantic';
+
+        const accent = _rgbToHex(domR, domG, domB);
+        const accent2 = _rgbToHex(secR, secG, secB);
+        const bg0 = _rgbToHex(domR * 0.09, domG * 0.09, domB * 0.09);
+        const bg1 = _rgbToHex(secR * 0.12, secG * 0.12, secB * 0.12);
+
+        resolve({
+          vibe,
+          palette: { bg: [bg0, bg1, '#04040a'], accent, accent2, glow: accent }
+        });
+      } catch (_) {
+        resolve({ vibe: 'dreamy', palette: null });
+      }
+    };
+    img.onerror = () => resolve({ vibe: 'dreamy', palette: null });
+    img.src = imageUrl;
+  });
+}
+
+/* ─────────────────────────────────────────────────────
+   MAIN VISUALIZER EXPORT
+───────────────────────────────────────────────────── */
+const Visualizer = {
+  _raf: null,
+  _inited: false,
+
+  init() {
+    if (this._inited) return;
+    this._inited = true;
+
+    BgEngine.init(document.getElementById('bg-canvas'));
+    FxEngine.init(document.getElementById('fx-canvas'));
+    CoronaEngine.init(document.getElementById('corona-canvas'));
+
+    this.wordUniverse = new WordUniverse(document.getElementById('word-universe'));
+
+    let lastFrame = performance.now();
+    let slowFrames = 0;
+    const loop = (now) => {
+      this._raf = requestAnimationFrame(loop);
+      const dt = now - lastFrame;
+      lastFrame = now;
+      if (this._perfMode === 'auto' && !window.__LV_LOW_END) {
+        if (dt > 34) slowFrames++;
+        else slowFrames = Math.max(0, slowFrames - 1);
+        if (slowFrames > 25) {
+          this.setPerfMode('low');
+        }
+      }
+      // On low-end PCs, skip every 2nd canvas draw to stay cool & smooth
+      if (window.__LV_LOW_END && (this._frameSkip = !this._frameSkip)) return;
+      BgEngine.draw();
+      FxEngine.draw();
+      CoronaEngine.draw();
+    };
+    requestAnimationFrame(loop);
+  },
+
+  _perfMode: 'auto',
+  _frameSkip: false,
+  setPerfMode(mode) {
+    this._perfMode = mode || 'auto';
+    const isLow = mode === 'low';
+    window.__LV_LOW_END = isLow;
+    document.body.classList.toggle('low-end', isLow);
+  },
+
+  applyVibe(vibeName, theme, customPalette = null, trackSeedStr = '', choreoOverride = 'auto', reactorOverride = 'auto') {
+    const v = VIBES[vibeName] || VIBES.dreamy;
+    const seed = hashSeed(trackSeedStr || vibeName);
+    const choreoList = v.choreos || ['constellation'];
+    const choreo = (choreoOverride && choreoOverride !== 'auto' && CHOREO_LABELS[choreoOverride])
+      ? choreoOverride
+      : choreoList[seed % choreoList.length];
+
+    const rModes = FxEngine.REACTOR_MODES;
+    const reactor = (reactorOverride && reactorOverride !== 'auto')
+      ? reactorOverride
+      : rModes[(seed >>> 3) % rModes.length];
+
+    this._curVibeName = vibeName;
+    this._curSeed = seed;
+    this._curChoreoOverride = choreoOverride;
+
+    BgEngine.applyVibe(vibeName, customPalette);
+    FxEngine.setMode(v.fx);
+    FxEngine.setReactorMode(reactor);
+    document.documentElement.style.setProperty('--lyric-font', v.motion?.font || "'Space Grotesk', sans-serif");
+    if (this.wordUniverse) {
+      this.wordUniverse.setConfig({
+        motion: v.motion,
+        choreo,
+        seed,
+        autoEvolve: !choreoOverride || choreoOverride === 'auto'
+      });
+    }
+
+    if (theme === 'auto') {
+      document.body.className = document.body.className.replace(/theme-\w+/g, '').trim();
+      if (v.theme !== 'dark') document.body.classList.add('theme-' + v.theme);
+    }
+    return `${v.label} · ${CHOREO_LABELS[choreo] || choreo}`;
+  },
+
+  evolveSection(energy) {
+    const v = VIBES[this._curVibeName] || VIBES.dreamy;
+    const seed = this._curSeed || 12345;
+    let choreo = this.wordUniverse?.choreo || v.choreos[0];
+    let bgAnim = v.anim;
+    let fxMode = v.fx;
+
+    if (energy === 'calm') {
+      const calmPool = ['constellation', 'horizon_glide', 'bloom_float', 'rain_drop'];
+      choreo = calmPool[seed % calmPool.length];
+      bgAnim = (v.anim === 'fire' || v.anim === 'lightning') ? 'stars' : v.anim;
+      fxMode = (v.fx === 'explosion' || v.fx === 'spark') ? 'stardust' : v.fx;
+    } else if (energy === 'intense') {
+      const intensePool = (this._curVibeName === 'rap' || this._curVibeName === 'energetic')
+        ? ['kinetic_slam', 'orbital_vortex', 'typewriter_glitch']
+        : ['orbital_vortex', 'spotlight_stage', 'wave_ribbon'];
+      choreo = intensePool[seed % intensePool.length];
+      bgAnim = (this._curVibeName === 'rap') ? 'fire' : (v.anim === 'rain' ? 'waves' : 'lightning');
+      fxMode = (this._curVibeName === 'rap') ? 'explosion' : 'spark';
+    } else {
+      choreo = v.choreos[seed % v.choreos.length];
+      bgAnim = v.anim;
+      fxMode = v.fx;
+    }
+
+    BgEngine.setAnim(bgAnim);
+    FxEngine.setMode(fxMode);
+    if (this.wordUniverse) {
+      this.wordUniverse.setConfig({
+        motion: v.motion,
+        choreo,
+        seed,
+        autoEvolve: !this._curChoreoOverride || this._curChoreoOverride === 'auto'
+      });
+    }
+    return `${v.label} · ${CHOREO_LABELS[choreo] || choreo}`;
+  },
+
+  classifySongVibe,
+  extractVibeFromImage,
+
+  setNoLyricsMode(active, vibeName = 'dreamy') {
+    const bpmMap = { rap: 96, energetic: 126, rock: 118, happy: 116, chill: 84, jazz: 90, sad: 74, romantic: 80, dreamy: 92, ig_story: 100 };
+    FxEngine.setNoLyricsMode(active, bpmMap[vibeName] || 100);
+  },
+  setEnabled(v) {
+    BgEngine.setEnabled(v);
+    const fxEl = document.getElementById('fx-canvas');
+    const coEl = document.getElementById('corona-canvas');
+    if (fxEl) fxEl.style.opacity = v ? '1' : '0';
+    if (coEl) coEl.style.opacity = v ? '1' : '0';
+  },
+  triggerBeat(i) { if (this.wordUniverse) this.wordUniverse.beat(i); },
+  startBeat() {},
+  stopBeat() {}
+};

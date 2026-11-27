@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "files": [
+    "index.html",
+    "style.css",
+    "spotify.js",
+    "lyrics.js",
+    "visualizer.js",
+    "app.js",
+    "config.js",
+    "server.py"
+  ]
+}

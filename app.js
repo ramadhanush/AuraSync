@@ -1,0 +1,735 @@
+/* ══════════════════════════════════════════════════════
+   app.js — Main controller (v2 — word universe)
+══════════════════════════════════════════════════════ */
+
+/* ═══ State ════════════════════════════════════════════ */
+const S = {
+  track:        null,
+  lyrics:       null,
+  flatWords:    [],
+  progressMs:   0,
+  serverMs:     0,
+  pollTimer:    null,
+  rafId:        null,
+  syncOffsetMs: 0,
+  settings: {
+    wordSize:  90,
+    lyricStyle:'auto',
+    theme:     'auto',
+    bgEnabled: true,
+    showAll:   true,
+    romanize:  true,
+    singBar:   false,
+    keepControlsOpen: false,
+    reactor:   'auto',
+    npStyle:   'floating_vinyl',
+    perfMode:  'auto',
+    fontColor: 'auto',
+    fontFamily:'auto'
+  }
+};
+
+/* ═══ DOM ══════════════════════════════════════════════ */
+const D = {
+  setup:       document.getElementById('setup-screen'),
+  viz:         document.getElementById('viz-screen'),
+  btnAuth:     document.getElementById('btn-spotify-auth'),
+  btnLaunch:   document.getElementById('btn-launch'),
+  btnBack:     document.getElementById('btn-back'),
+  btnFS:       document.getElementById('btn-fullscreen'),
+  btnSettings: document.getElementById('btn-settings'),
+  btnCloseSet: document.getElementById('btn-close-settings'),
+  cidInput:    document.getElementById('client-id-input'),
+  authStatus:  document.getElementById('auth-status'),
+  setupError:  document.getElementById('setup-error'),
+  albumArt:    document.getElementById('album-art'),
+  trackName:   document.getElementById('track-name'),
+  artistName:  document.getElementById('artist-name'),
+  srcBadge:    document.getElementById('lyrics-src-badge'),
+  progressFill:document.getElementById('progress-fill'),
+  timeElapsed: document.getElementById('time-elapsed'),
+  timeTotal:   document.getElementById('time-total'),
+  syncWrap:    document.getElementById('sync-offset-wrap'),
+  syncToggle:  document.getElementById('sync-toggle-btn'),
+  syncReset:   document.getElementById('sync-reset'),
+  syncM250:    document.getElementById('sync-m250'),
+  syncM50:     document.getElementById('sync-m50'),
+  syncP50:     document.getElementById('sync-p50'),
+  syncP250:    document.getElementById('sync-p250'),
+  syncLabel:   document.getElementById('sync-label'),
+  noLyrics:    document.getElementById('no-lyrics'),
+  idleState:   document.getElementById('idle-state'),
+  settingsPanel:document.getElementById('settings-panel'),
+  wordSzSlider: document.getElementById('font-size-slider'),
+  styleSelect:  document.getElementById('lyric-style-select'),
+  themeSelect:  document.getElementById('theme-select'),
+  bgToggle:     document.getElementById('bg-toggle'),
+  showAllToggle:document.getElementById('show-all-toggle'),
+  romanizeToggle:document.getElementById('romanize-toggle'),
+  singBar:      document.getElementById('sing-line-bar'),
+  singCurrent:  document.getElementById('sing-line-current'),
+  singNext:     document.getElementById('sing-line-next'),
+  singBarToggle:document.getElementById('singbar-toggle'),
+  coverBackdrop:document.getElementById('cover-backdrop'),
+  playerDock:   document.getElementById('player-dock'),
+  btnDockToggle:document.getElementById('btn-dock-toggle'),
+  btnPrev:      document.getElementById('btn-prev'),
+  btnPlayPause: document.getElementById('btn-playpause'),
+  btnNext:      document.getElementById('btn-next'),
+  volSlider:    document.getElementById('vol-slider'),
+  btnQueue:     document.getElementById('btn-queue'),
+  queuePanel:   document.getElementById('queue-panel'),
+  queueList:    document.getElementById('queue-list'),
+  btnCloseQueue:document.getElementById('btn-close-queue'),
+  keepControlsToggle: document.getElementById('keep-controls-toggle'),
+  reactorSelect: document.getElementById('reactor-select'),
+  npStyleSelect: document.getElementById('np-style-select'),
+  perfSelect:    document.getElementById('perf-select'),
+  fontColorSelect: document.getElementById('font-color-select'),
+  fontFamilySelect: document.getElementById('font-family-select')
+};
+
+/* ═══ Helpers ══════════════════════════════════════════ */
+function fmt(ms) {
+  const s=Math.floor(ms/1000);
+  return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+}
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => {
+    s.classList.remove('active');
+    s.style.display = 'none';
+    s.style.opacity = '1';
+  });
+  const el = document.getElementById(id);
+  el.style.display  = 'flex';
+  el.style.opacity  = '1';
+  el.classList.add('active');
+}
+
+function setAuthStatus(msg,type='info') {
+  D.authStatus.textContent=msg;
+  D.authStatus.className='status-badge '+type;
+}
+
+function showError(msg) {
+  D.setupError.textContent=msg;
+  D.setupError.classList.remove('hidden');
+}
+
+function estimatedMs() {
+  if (!S.track?.isPlaying) return S.progressMs;
+  return Math.min(S.progressMs + (Date.now()-S.serverMs), S.track.durationMs||Infinity);
+}
+
+/* ═══ Settings ═════════════════════════════════════════ */
+let _detectedVibe = 'dreamy';
+let _detectedPalette = null;
+
+function applyActiveVibe() {
+  const vibeToUse = S.settings.theme !== 'auto' ? S.settings.theme : _detectedVibe;
+  const paletteToUse = S.settings.theme !== 'auto' ? null : _detectedPalette;
+  const seedStr = S.track ? (S.track.trackId || S.track.trackName) : 'preview';
+  const vibeLabel = Visualizer.applyVibe(
+    vibeToUse,
+    'auto',
+    paletteToUse,
+    seedStr,
+    S.settings.lyricStyle,
+    S.settings.reactor || 'auto'
+  );
+  if (S.track) {
+    const srcText = S.lyrics?.source || (S.lyrics ? 'plain lyrics' : 'no lyrics');
+    D.srcBadge.textContent = `${vibeLabel} · ${srcText}`;
+  }
+}
+
+function applySettings(reapplyVibe = false) {
+  const { wordSize, bgEnabled, showAll, singBar, keepControlsOpen, npStyle, perfMode, fontColor, fontFamily } = S.settings;
+  document.documentElement.style.setProperty('--lyric-text-color', fontColor || 'auto');
+  document.documentElement.style.setProperty('--lyric-font-override', fontFamily || 'auto');
+  if (fontFamily && fontFamily !== 'auto') {
+    document.documentElement.style.setProperty('--lyric-font', fontFamily);
+  }
+  Visualizer.setEnabled(bgEnabled);
+  if (Visualizer.setPerfMode) Visualizer.setPerfMode(perfMode || 'auto');
+  if (Visualizer.wordUniverse) {
+    Visualizer.wordUniverse.baseSize = wordSize;
+    Visualizer.wordUniverse.showAll  = showAll;
+    Visualizer.wordUniverse._layoutBookRows?.();
+  }
+  D.singBar.classList.toggle('hidden', !singBar);
+  D.coverBackdrop.style.opacity = bgEnabled ? '0.16' : '0';
+  D.viz.classList.toggle('controls-pinned', !!keepControlsOpen);
+  if (keepControlsOpen) D.playerDock.classList.remove('collapsed');
+
+  document.body.className = document.body.className.replace(/np-\S+/g, '').trim();
+  document.body.classList.add('np-' + (npStyle || 'floating_vinyl'));
+
+  if (reapplyVibe) applyActiveVibe();
+}
+
+function saveSettings() { localStorage.setItem('lv_settings2', JSON.stringify(S.settings)); }
+function loadSettings() {
+  try { Object.assign(S.settings, JSON.parse(localStorage.getItem('lv_settings2')||'{}')); } catch(_) {}
+  if (['glow', 'pop', 'wave', 'slide'].includes(S.settings.lyricStyle)) S.settings.lyricStyle = 'auto';
+  if (['dark', 'neon', 'fire', 'ocean', 'pastel'].includes(S.settings.theme)) S.settings.theme = 'auto';
+  D.wordSzSlider.value  = S.settings.wordSize;
+  D.styleSelect.value   = S.settings.lyricStyle;
+  D.themeSelect.value   = S.settings.theme;
+  D.bgToggle.checked    = S.settings.bgEnabled;
+  D.showAllToggle.checked = S.settings.showAll;
+  D.romanizeToggle.checked = S.settings.romanize !== false;
+  D.singBarToggle.checked = !!S.settings.singBar;
+  D.keepControlsToggle.checked = !!S.settings.keepControlsOpen;
+  D.reactorSelect.value = S.settings.reactor || 'auto';
+  D.npStyleSelect.value = S.settings.npStyle || 'floating_vinyl';
+  D.perfSelect.value    = S.settings.perfMode || 'auto';
+  if (D.fontColorSelect) D.fontColorSelect.value = S.settings.fontColor || 'auto';
+  if (D.fontFamilySelect) D.fontFamilySelect.value = S.settings.fontFamily || 'auto';
+  const savedSync = localStorage.getItem('lv_sync');
+  S.syncOffsetMs = savedSync !== null ? Number(savedSync) : 250;
+  D.syncLabel.textContent = (S.syncOffsetMs > 0 ? '+' : '') + S.syncOffsetMs + 'ms';
+}
+
+/* ═══ Track change ═════════════════════════════════════ */
+let _loadingFor = '';
+
+async function onTrackChange(track) {
+  S.track     = track;
+  S.progressMs = track.progressMs;
+  S.serverMs   = track.serverMs;
+
+  // HUD update with modern slide-in animation
+  const hudLeft = document.getElementById('hud-left');
+  if (hudLeft) {
+    hudLeft.classList.remove('track-swap');
+    void hudLeft.offsetWidth;
+    hudLeft.classList.add('track-swap');
+  }
+  D.trackName.textContent  = track.trackName;
+  D.artistName.textContent = track.artistName;
+  D.albumArt.src           = track.albumArtSmall;
+  if (D.coverBackdrop && track.albumArtUrl) {
+    D.coverBackdrop.style.backgroundImage = `url("${track.albumArtUrl}")`;
+  }
+  D.timeTotal.textContent  = fmt(track.durationMs);
+  D.srcBadge.textContent   = '';
+
+  if (_loadingFor === track.trackId) return;
+  _loadingFor = track.trackId;
+
+  _lastSingLineIdx = -99;
+  _lastSingWordIdx = -99;
+  D.noLyrics.classList.remove('active');
+  D.idleState.classList.remove('active');
+
+  // Smooth dissolve-out of old lyrics (scale + blur + fade)
+  const wuEl = document.getElementById('word-universe');
+  const hadOldLyrics = S.flatWords.length > 0;
+  let fadeOutDone = Promise.resolve();
+  if (wuEl && hadOldLyrics) {
+    wuEl.classList.add('song-out');
+    fadeOutDone = new Promise(r => setTimeout(r, 380));
+  }
+
+  // 1. Immediately update background & vibe from album art + artist genres (~50-150ms)
+  const vibePromise = Promise.all([
+    Visualizer.extractVibeFromImage(track.albumArtSmall || track.albumArtUrl).catch(() => ({ vibe: 'dreamy', palette: null })),
+    Spotify.getArtistGenres(track.artistId).catch(() => [])
+  ]).then(([artVibe, genres]) => {
+    if (_loadingFor !== track.trackId) return { artVibe, genres };
+    _detectedVibe = Visualizer.classifySongVibe({
+      genres,
+      wpm: 105,
+      artVibe: artVibe.vibe,
+      trackName: track.trackName,
+      trackId: track.trackId
+    });
+    _detectedPalette = artVibe.palette;
+    applyActiveVibe();
+    return { artVibe, genres };
+  });
+
+  // 2. Helper to swap in lyrics smoothly after dissolve-out finishes
+  const applyLyrics = async (lyrics, artVibe, genres) => {
+    await fadeOutDone;
+    if (_loadingFor !== track.trackId) return;
+    S.lyrics = lyrics;
+
+    if (artVibe && genres) {
+      const wpm = LyricsEngine.computeWPM(lyrics);
+      _detectedVibe = Visualizer.classifySongVibe({
+        genres,
+        wpm,
+        artVibe: artVibe.vibe,
+        trackName: track.trackName,
+        trackId: track.trackId
+      });
+      _detectedPalette = artVibe.palette;
+    }
+
+    if (lyrics?.type === 'synced') {
+      _lastSingLineIdx = -99;
+      _lastSingWordIdx = -99;
+      S.flatWords = LyricsEngine.flattenWords(lyrics, S.settings.romanize !== false);
+      Visualizer.wordUniverse.load(S.flatWords);
+      // Pre-warm 1 frame while still invisible so words appear in position, then bloom in
+      const posSec = estimatedMs() / 1000 + S.syncOffsetMs / 1000;
+      Visualizer.wordUniverse.update(posSec);
+      Visualizer.wordUniverse.render();
+      Visualizer.setNoLyricsMode(false);
+      D.noLyrics.classList.remove('active');
+    } else {
+      S.flatWords = [];
+      Visualizer.wordUniverse.load([]);
+      D.singCurrent.innerHTML = '';
+      D.singNext.textContent = '';
+      Visualizer.setNoLyricsMode(true, _detectedVibe);
+      D.noLyrics.classList.remove('active');
+    }
+
+    applyActiveVibe();
+    if (wuEl) {
+      requestAnimationFrame(() => wuEl.classList.remove('song-out'));
+    }
+  };
+
+  // 3. Stream fastest synced lyrics immediately, then refine if RichSync arrives
+  let earlyApplied = false;
+  const lyrics = await LyricsEngine.fetchLyrics({
+    trackId:    track.trackId,
+    trackName:  track.trackName,
+    artistName: track.artistName,
+    albumName:  track.albumName,
+    durationMs: track.durationMs
+  }, async (earlyLrc) => {
+    if (_loadingFor !== track.trackId || earlyApplied) return;
+    earlyApplied = true;
+    const { artVibe, genres } = await vibePromise;
+    applyLyrics(earlyLrc, artVibe, genres);
+  });
+
+  if (_loadingFor !== track.trackId) return;
+  const { artVibe, genres } = await vibePromise;
+  // Apply final result if nothing applied yet OR if final is higher-quality word-sync
+  if (!earlyApplied || lyrics?.source?.includes('word-sync')) {
+    applyLyrics(lyrics, artVibe, genres);
+  }
+}
+
+/* ═══ Polling ══════════════════════════════════════════ */
+async function poll() {
+  try {
+    const track = await Spotify.getCurrentlyPlaying();
+
+    if (!track || track.authError) {
+      const p = D.idleState.querySelector('p');
+      if (p) p.textContent = 'Spotify session expired — click ← to reconnect';
+      D.idleState.classList.add('active');
+      D.noLyrics.classList.remove('active');
+      Visualizer.setNoLyricsMode(false);
+      D.srcBadge.textContent = '⚠ Reconnect Spotify';
+      S.track = null;
+      return;
+    }
+
+    if (track.idle || !track.trackId) {
+      const p = D.idleState.querySelector('p');
+      if (p) p.textContent = 'Play something on Spotify…';
+      D.idleState.classList.add('active');
+      D.noLyrics.classList.remove('active');
+      Visualizer.setNoLyricsMode(false);
+      S.track = null;
+      return;
+    }
+
+    D.idleState.classList.remove('active');
+
+    const isNew = !S.track || track.trackId !== S.track.trackId;
+    if (isNew) {
+      await onTrackChange(track);
+    } else {
+      S.progressMs = track.progressMs;
+      S.serverMs   = track.serverMs;
+      if (S.track) S.track.isPlaying = track.isPlaying;
+    }
+
+    // Progress bar + play/pause + volume sync
+    const pct = Math.min(100, (track.progressMs/track.durationMs)*100);
+    D.progressFill.style.width = pct+'%';
+    D.timeElapsed.textContent  = fmt(track.progressMs);
+    D.btnPlayPause.textContent = track.isPlaying ? '⏸' : '▶';
+    if (typeof track.volumePercent === 'number' && document.activeElement !== D.volSlider) {
+      D.volSlider.value = track.volumePercent;
+    }
+
+  } catch(e) {
+    console.warn('Poll error:', e);
+    if (D.srcBadge) D.srcBadge.textContent = '⚠ ' + (e?.message || 'Poll error');
+    const p = D.idleState?.querySelector('p');
+    if (p) p.textContent = 'Error: ' + (e?.message || 'Check Console (F12)');
+    D.idleState?.classList.add('active');
+  }
+}
+
+let _lastSingLineIdx = -99;
+let _lastSingWordIdx = -99;
+
+function updateSingAlongBar() {
+  if (!S.settings.singBar || !S.lyrics || S.lyrics.type !== 'synced' || !Visualizer.wordUniverse) {
+    D.singBar.style.opacity = '0';
+    return;
+  }
+  const ai = Visualizer.wordUniverse.activeIdx;
+  if (ai < 0 || !S.flatWords[ai]) {
+    D.singCurrent.innerHTML = '';
+    D.singNext.textContent = S.lyrics.lines[0]
+      ? (S.settings.romanize !== false && S.lyrics.lines[0].romanText ? S.lyrics.lines[0].romanText : S.lyrics.lines[0].text)
+      : '';
+    D.singBar.style.opacity = D.singNext.textContent ? '0.85' : '0';
+    return;
+  }
+
+  D.singBar.style.opacity = '1';
+  const curFW = S.flatWords[ai];
+  const lineIdx = curFW.lineIdx;
+  const wordInLine = curFW.wordInLine;
+
+  if (lineIdx !== _lastSingLineIdx) {
+    _lastSingLineIdx = lineIdx;
+    _lastSingWordIdx = -99;
+
+    const lineWords = S.flatWords.filter(w => w.lineIdx === lineIdx);
+    D.singCurrent.innerHTML = lineWords
+      .map((w, i) => `<span class="sl-w" data-wi="${i}">${w.word.replace(/</g, '&lt;')}</span>`)
+      .join(' ');
+
+    const nextLine = S.lyrics.lines[lineIdx + 1];
+    D.singNext.textContent = nextLine
+      ? (S.settings.romanize !== false && nextLine.romanText ? nextLine.romanText : nextLine.text)
+      : '';
+  }
+
+  if (wordInLine !== _lastSingWordIdx) {
+    _lastSingWordIdx = wordInLine;
+    const spans = D.singCurrent.querySelectorAll('.sl-w');
+    spans.forEach((sp, i) => {
+      sp.classList.toggle('past', i < wordInLine);
+      sp.classList.toggle('now', i === wordInLine);
+    });
+  }
+}
+
+/* ═══ 60fps tick ════════════════════════════════════════ */
+function tick() {
+  S.rafId = requestAnimationFrame(tick);
+
+  if (!S.track) return;
+
+  const posMs  = estimatedMs();
+  const posSec = posMs / 1000;
+
+  // Update word universe
+  if (Visualizer.wordUniverse && S.flatWords.length) {
+    Visualizer.wordUniverse.update(posSec + S.syncOffsetMs/1000);
+    Visualizer.wordUniverse.render();
+    updateSingAlongBar();
+  }
+
+  // Smooth progress bar
+  if (S.track.isPlaying) {
+    const pct = Math.min(100, posMs/S.track.durationMs*100);
+    D.progressFill.style.width = pct+'%';
+    D.timeElapsed.textContent  = fmt(posMs);
+  }
+}
+
+/* ═══ HUD & Controls auto-minimize ═════════════════════ */
+let _hudTimer;
+function showHud() {
+  D.viz.classList.add('hud-on');
+  clearTimeout(_hudTimer);
+  _hudTimer = setTimeout(() => {
+    const hoveringPanel = D.settingsPanel?.matches(':hover') || D.queuePanel?.matches(':hover');
+    if (hoveringPanel) { showHud(); return; }
+    D.viz.classList.remove('hud-on');
+    if (!S.settings.keepControlsOpen) {
+      D.playerDock?.classList.add('collapsed');
+      D.syncWrap?.classList.add('collapsed');
+      D.settingsPanel?.classList.add('hidden');
+      D.queuePanel?.classList.add('hidden');
+    }
+  }, 3000);
+}
+
+/* ═══ Setup screen ═════════════════════════════════════ */
+function initSetup() {
+  const cfg = window.LYRICVISION_CONFIG || {};
+  const savedCid = (cfg.CLIENT_ID || '').trim() || localStorage.getItem('lv_cid') || '';
+  if (savedCid) D.cidInput.value = savedCid;
+
+  // If pre-configured in config.js, hide the Client ID box for 1-click friend setup
+  const stepCid = document.getElementById('step-cid');
+  if (cfg.CLIENT_ID && cfg.CLIENT_ID.trim() && stepCid) {
+    stepCid.style.display = 'none';
+  }
+
+  const shouldAutoLaunch = cfg.AUTO_LAUNCH !== false && !sessionStorage.getItem('lv_manual_back');
+
+  if (Spotify.loadStored()) {
+    setAuthStatus('✓ Connected to Spotify', 'ok');
+    D.btnLaunch.disabled = false;
+    if (shouldAutoLaunch && !location.search.includes('code=')) {
+      setTimeout(launch, 60);
+    }
+  }
+
+  if (location.search.includes('code=') || location.search.includes('error=')) {
+    setAuthStatus('⏳ Finishing Spotify login…', 'info');
+    D.setupError.classList.add('hidden');
+
+    Spotify.handleCallback().then(res => {
+      if (res?.ok) {
+        setAuthStatus('✓ Authorized! Launching…', 'ok');
+        D.btnLaunch.disabled = false;
+        sessionStorage.removeItem('lv_manual_back');
+        if (cfg.AUTO_LAUNCH !== false || sessionStorage.getItem('lv_autolaunch')) {
+          sessionStorage.removeItem('lv_autolaunch');
+          launch();
+        }
+      } else if (res?.error) {
+        setAuthStatus('✗ ' + res.error, 'err');
+        showError('Auth failed: ' + res.error + '\n\nTip: Clear browser storage (F12 → Application → Local Storage → Clear) then try again.');
+      } else {
+        setAuthStatus('✗ Unknown error — check Console (F12)', 'err');
+      }
+    }).catch(e => {
+      setAuthStatus('✗ Network error', 'err');
+      showError('Could not reach Spotify: ' + e.message);
+    });
+  }
+
+  D.btnAuth.addEventListener('click', () => {
+    const cid = D.cidInput.value.trim();
+    if (!cid) { showError('Enter your Spotify Client ID first (or add it to config.js).'); return; }
+    sessionStorage.setItem('lv_autolaunch', '1');
+    Spotify.login(cid);
+  });
+
+  D.btnLaunch.addEventListener('click', launch);
+
+  D.cidInput.addEventListener('input', () => {
+    D.setupError.classList.add('hidden');
+    D.btnLaunch.disabled = !Spotify.isLoggedIn();
+  });
+}
+
+/* ═══ Launch ════════════════════════════════════════════ */
+async function launch() {
+  clearInterval(S.pollTimer);
+  cancelAnimationFrame(S.rafId);
+
+  showScreen('viz-screen');
+  Visualizer.init();
+  if (Visualizer.wordUniverse) {
+    Visualizer.wordUniverse.onSectionChange = (energy) => {
+      if (S.settings.theme !== 'auto' || S.settings.lyricStyle !== 'auto') return;
+      const label = Visualizer.evolveSection(energy);
+      const srcText = S.lyrics?.source || 'synced';
+      D.srcBadge.textContent = `${label} · ${srcText}`;
+    };
+  }
+  loadSettings();
+  applySettings();
+
+  // Start 60fps ticker immediately
+  tick();
+
+  // Poll immediately then every 1.2 seconds
+  poll();
+  S.pollTimer = setInterval(poll, 1200);
+
+  // HUD events
+  D.viz.addEventListener('mousemove', showHud);
+  D.viz.addEventListener('touchstart', showHud);
+  showHud();
+}
+
+/* ═══ Settings events ══════════════════════════════════ */
+function initSettings() {
+  D.btnSettings.addEventListener('click', ()=>D.settingsPanel.classList.toggle('hidden'));
+  D.btnCloseSet.addEventListener('click', ()=>D.settingsPanel.classList.add('hidden'));
+
+  D.wordSzSlider.addEventListener('input', ()=>{
+    S.settings.wordSize = Number(D.wordSzSlider.value);
+    applySettings(false); saveSettings();
+  });
+  D.styleSelect.addEventListener('change', ()=>{
+    S.settings.lyricStyle = D.styleSelect.value;
+    applySettings(true); saveSettings();
+  });
+  D.themeSelect.addEventListener('change', ()=>{
+    S.settings.theme = D.themeSelect.value;
+    applySettings(true); saveSettings();
+  });
+  D.bgToggle.addEventListener('change', ()=>{
+    S.settings.bgEnabled = D.bgToggle.checked;
+    applySettings(false); saveSettings();
+  });
+  D.showAllToggle.addEventListener('change', ()=>{
+    S.settings.showAll = D.showAllToggle.checked;
+    applySettings(false); saveSettings();
+  });
+  D.romanizeToggle.addEventListener('change', ()=>{
+    S.settings.romanize = D.romanizeToggle.checked;
+    saveSettings();
+    if (S.lyrics?.type === 'synced') {
+      _lastSingLineIdx = -99;
+      S.flatWords = LyricsEngine.flattenWords(S.lyrics, S.settings.romanize);
+      Visualizer.wordUniverse.load(S.flatWords);
+    }
+  });
+  D.singBarToggle.addEventListener('change', ()=>{
+    S.settings.singBar = D.singBarToggle.checked;
+    applySettings(false); saveSettings();
+  });
+  D.keepControlsToggle.addEventListener('change', ()=>{
+    S.settings.keepControlsOpen = D.keepControlsToggle.checked;
+    applySettings(false); saveSettings();
+  });
+  D.reactorSelect.addEventListener('change', ()=>{
+    S.settings.reactor = D.reactorSelect.value;
+    applySettings(true); saveSettings();
+  });
+  D.npStyleSelect.addEventListener('change', ()=>{
+    S.settings.npStyle = D.npStyleSelect.value;
+    applySettings(false); saveSettings();
+  });
+  D.perfSelect.addEventListener('change', ()=>{
+    S.settings.perfMode = D.perfSelect.value;
+    applySettings(false); saveSettings();
+  });
+  if (D.fontColorSelect) {
+    D.fontColorSelect.addEventListener('change', ()=>{
+      S.settings.fontColor = D.fontColorSelect.value;
+      applySettings(false); saveSettings();
+    });
+  }
+  if (D.fontFamilySelect) {
+    D.fontFamilySelect.addEventListener('change', ()=>{
+      S.settings.fontFamily = D.fontFamilySelect.value;
+      applySettings(false); saveSettings();
+    });
+  }
+
+  // Player dock (playback, volume, queue)
+  D.btnDockToggle.addEventListener('click', () => {
+    D.playerDock.classList.toggle('collapsed');
+  });
+
+  async function _handlePlayerRes(res) {
+    if (res?.error === 403 || res?.error === 401) {
+      D.srcBadge.textContent = '⚠ Reconnect Spotify for playback controls';
+    }
+  }
+
+  D.btnPrev.addEventListener('click', async () => {
+    _handlePlayerRes(await Spotify.prevTrack());
+    setTimeout(poll, 350);
+  });
+  D.btnPlayPause.addEventListener('click', async () => {
+    const playing = !!S.track?.isPlaying;
+    const res = await Spotify.togglePlayPause(playing);
+    _handlePlayerRes(res);
+    if (!res?.error && S.track) {
+      S.track.isPlaying = !playing;
+      D.btnPlayPause.textContent = S.track.isPlaying ? '⏸' : '▶';
+    }
+    setTimeout(poll, 350);
+  });
+  D.btnNext.addEventListener('click', async () => {
+    _handlePlayerRes(await Spotify.nextTrack());
+    setTimeout(poll, 350);
+  });
+
+  let _volTimer;
+  D.volSlider.addEventListener('input', () => {
+    const v = Number(D.volSlider.value);
+    clearTimeout(_volTimer);
+    _volTimer = setTimeout(async () => {
+      _handlePlayerRes(await Spotify.setVolume(v));
+    }, 120);
+  });
+
+  D.btnQueue.addEventListener('click', async () => {
+    D.queuePanel.classList.toggle('hidden');
+    if (!D.queuePanel.classList.contains('hidden')) {
+      D.queueList.innerHTML = '<div style="font-size:.78rem;color:rgba(255,255,255,.5)">Loading queue…</div>';
+      const items = await Spotify.getQueue();
+      if (!items.length) {
+        D.queueList.innerHTML = '<div style="font-size:.78rem;color:rgba(255,255,255,.5)">Queue is empty or unavailable.</div>';
+        return;
+      }
+      D.queueList.innerHTML = items.map(q =>
+        `<div class="q-item"><img src="${q.art}" alt=""/><div class="q-meta"><div class="q-title">${q.name.replace(/</g,'&lt;')}</div><div class="q-artist">${q.artist.replace(/</g,'&lt;')}</div></div></div>`
+      ).join('');
+    }
+  });
+  D.btnCloseQueue.addEventListener('click', () => D.queuePanel.classList.add('hidden'));
+
+  // Precision sync offset toggle & buttons
+  D.syncToggle.addEventListener('click', () => D.syncWrap.classList.toggle('collapsed'));
+  D.syncM250.addEventListener('click', () => { S.syncOffsetMs -= 250; updateSyncUI(); });
+  D.syncM50.addEventListener('click',  () => { S.syncOffsetMs -= 50;  updateSyncUI(); });
+  D.syncReset.addEventListener('click', () => { S.syncOffsetMs = 250; updateSyncUI(); });
+  D.syncP50.addEventListener('click',  () => { S.syncOffsetMs += 50;  updateSyncUI(); });
+  D.syncP250.addEventListener('click', () => { S.syncOffsetMs += 250; updateSyncUI(); });
+}
+
+/* ═══ Nav ══════════════════════════════════════════════ */
+function initNav() {
+  D.btnBack.addEventListener('click', ()=>{
+    sessionStorage.setItem('lv_manual_back', '1');
+    clearInterval(S.pollTimer);
+    cancelAnimationFrame(S.rafId);
+    Visualizer.stopBeat?.();
+    showScreen('setup-screen');
+  });
+
+  D.btnFS.addEventListener('click', ()=>{
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{});
+    else document.exitFullscreen();
+  });
+
+  document.addEventListener('keydown', e=>{
+    if (e.key==='f'||e.key==='F') D.btnFS.click();
+    if (e.key==='Escape' && !D.settingsPanel.classList.contains('hidden'))
+      D.settingsPanel.classList.add('hidden');
+    // Arrow keys: manual sync nudge (50ms, or 250ms with Shift)
+    if (D.viz.classList.contains('active')) {
+      const step = e.shiftKey ? 250 : 50;
+      if (e.key==='ArrowLeft')  { S.syncOffsetMs-=step; updateSyncUI(); }
+      if (e.key==='ArrowRight') { S.syncOffsetMs+=step; updateSyncUI(); }
+    }
+  });
+}
+
+function updateSyncUI() {
+  S.syncOffsetMs = Math.max(-3000, Math.min(3000, S.syncOffsetMs));
+  D.syncLabel.textContent = (S.syncOffsetMs > 0 ? '+' : '') + S.syncOffsetMs + 'ms';
+  localStorage.setItem('lv_sync', S.syncOffsetMs);
+}
+
+/* ═══ Boot ═════════════════════════════════════════════ */
+(function boot() {
+  // Ensure user is on 127.0.0.1:8888 so origin matches Spotify Redirect URI & localStorage
+  if (location.hostname === 'localhost' || location.hostname === '[::1]') {
+    location.replace('http://127.0.0.1:' + (location.port || '8888') + location.pathname + location.search);
+    return;
+  }
+  initSetup();
+  initSettings();
+  initNav();
+  showScreen('setup-screen');
+})();

@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AuraSync</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Cormorant+Garamond:ital,wght@0,700;1,700&family=Inter:wght@900&family=Montserrat:wght@800&family=Orbitron:wght@800&family=Outfit:wght@800&family=Playfair+Display:ital,wght@0,800;1,800&family=Plus+Jakarta+Sans:wght@800&family=Space+Grotesk:wght@700&family=Syne:wght@800&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="style.css?v=20261126"/>
+</head>
+<body>
+
+<!-- ══════════ SETUP SCREEN ══════════ -->
+<div id="setup-screen" class="screen active">
+  <div class="setup-card">
+    <div class="logo">
+      <svg viewBox="0 0 60 60" fill="none"><circle cx="30" cy="30" r="28" stroke="url(#lg1)" stroke-width="3"/><path d="M20 30 Q30 15 40 30 Q30 45 20 30Z" fill="url(#lg1)" opacity="0.9"/><defs><linearGradient id="lg1" x1="0" y1="0" x2="60" y2="60"><stop offset="0%" stop-color="#1DB954"/><stop offset="100%" stop-color="#A855F7"/></linearGradient></defs></svg>
+      <span>AuraSync</span>
+    </div>
+    <p class="tagline">Every word, alive.</p>
+
+    <div class="setup-steps">
+      <div class="step" id="step-cid">
+        <div class="step-num">1</div>
+        <div class="step-body">
+          <h3>Spotify Client ID</h3>
+          <p>Get it from <a href="https://developer.spotify.com/dashboard" target="_blank">developer.spotify.com</a> → Create App → Redirect URI: <code>http://127.0.0.1:8888/</code></p>
+          <input id="client-id-input" type="text" placeholder="Paste Client ID…" autocomplete="off"/>
+        </div>
+      </div>
+
+      <div class="step" id="step-auth">
+        <div class="step-num">2</div>
+        <div class="step-body">
+          <h3>Connect Spotify</h3>
+          <button id="btn-spotify-auth" class="btn-primary">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.371-.721.49-1.101.241-3.021-1.858-6.832-2.278-11.322-1.237-.418.098-.851-.141-.949-.561-.099-.418.141-.851.561-.949 4.911-1.121 9.128-.637 12.531 1.44.371.241.49.721.241 1.101zm1.44-3.3c-.301.459-.929.602-1.388.302-3.459-2.129-8.729-2.75-12.828-1.5-.509.149-1.049-.141-1.199-.651-.148-.509.141-1.049.651-1.199 4.681-1.42 10.502-.73 14.461 1.711.459.301.602.929.302 1.388zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.23-.151-1.411-.75-.179-.601.151-1.231.75-1.411 4.221-1.291 11.22-1.03 15.659 1.411.54.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.299z"/></svg>
+            Authorize with Spotify
+          </button>
+          <div id="auth-status" class="status-badge"></div>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num">3</div>
+        <div class="step-body">
+          <h3>Launch &amp; go fullscreen</h3>
+          <button id="btn-launch" class="btn-primary" disabled>🚀 Launch Visualizer</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="setup-error" class="error-box hidden"></div>
+  </div>
+</div>
+
+<!-- ══════════ VISUALIZER SCREEN ══════════ -->
+<div id="viz-screen" class="screen">
+
+  <!-- Layer 0: nebula/vibe background -->
+  <canvas id="bg-canvas"></canvas>
+
+  <!-- Layer 0.5: subtle blurred album-art ambient glow -->
+  <div id="cover-backdrop"></div>
+
+  <!-- Layer 1: particles + shockwaves -->
+  <canvas id="fx-canvas"></canvas>
+
+  <!-- Layer 2: word universe (DOM, full screen) -->
+  <div id="word-universe"></div>
+
+  <!-- Layer 3: vignette -->
+  <div id="vignette"></div>
+
+  <!-- Layer 4: active word corona glow (canvas overlay, center) -->
+  <canvas id="corona-canvas"></canvas>
+
+  <!-- Layer 5: Optional Sing-Along Line bar (default hidden) -->
+  <div id="sing-line-bar" class="hidden">
+    <div id="sing-line-current"></div>
+    <div id="sing-line-next"></div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="hud-left">
+      <div id="cover-stage">
+        <div id="vinyl-disc"><div id="vinyl-hole"></div></div>
+        <img id="album-art" src="" alt=""/>
+      </div>
+      <div id="track-info">
+        <div id="track-name">—</div>
+        <div id="track-sub">
+          <span id="artist-name">—</span>
+          <div id="mini-eq" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+        </div>
+      </div>
+      <div id="lyrics-src-badge"></div>
+    </div>
+
+    <div id="hud-right">
+      <div id="progress-wrap">
+        <span id="time-elapsed">0:00</span>
+        <span>/</span>
+        <span id="time-total">0:00</span>
+      </div>
+
+      <!-- Minimizable Player Controls (Playback, Volume, Queue) -->
+      <div id="player-dock" class="collapsed">
+        <button id="btn-dock-toggle" class="dock-btn" title="Playback, Volume & Queue">🎛</button>
+        <div id="dock-controls">
+          <button id="btn-prev" class="dock-btn" title="Previous">⏮</button>
+          <button id="btn-playpause" class="dock-btn" title="Play / Pause">⏸</button>
+          <button id="btn-next" class="dock-btn" title="Next">⏭</button>
+          <div id="vol-wrap" title="Volume">
+            <span>🔊</span>
+            <input type="range" id="vol-slider" min="0" max="100" step="2" value="80"/>
+          </div>
+          <button id="btn-queue" class="dock-btn" title="Up Next Queue">☰</button>
+        </div>
+      </div>
+
+      <div id="sync-offset-wrap" class="collapsed" title="Sync offset (click to expand)">
+        <button id="sync-toggle-btn" class="sync-btn">⏱ <span id="sync-label">+250ms</span></button>
+        <div id="sync-controls">
+          <button id="sync-m250" class="sync-btn" title="-250ms">-250</button>
+          <button id="sync-m50"  class="sync-btn" title="-50ms">-50</button>
+          <button id="sync-reset" class="sync-btn" title="Reset to +250ms">↺</button>
+          <button id="sync-p50"  class="sync-btn" title="+50ms">+50</button>
+          <button id="sync-p250" class="sync-btn" title="+250ms">+250</button>
+        </div>
+      </div>
+      <button id="btn-settings" title="Settings">⚙</button>
+      <button id="btn-fullscreen" title="Fullscreen (F)">⛶</button>
+      <button id="btn-back" title="Back">←</button>
+    </div>
+  </div>
+
+  <!-- Queue Popover -->
+  <div id="queue-panel" class="hidden">
+    <div id="queue-header">
+      <span>Up Next</span>
+      <button id="btn-close-queue">✕</button>
+    </div>
+    <div id="queue-list"></div>
+  </div>
+
+  <!-- Full-width glowing edge playback bar -->
+  <div id="progress-bar"><div id="progress-fill"></div></div>
+
+  <!-- No-lyrics overlay -->
+  <div id="no-lyrics">
+    <div class="music-bars"><span></span><span></span><span></span><span></span><span></span></div>
+    <p>No synced lyrics — vibing in the universe 🎧</p>
+  </div>
+
+  <!-- Idle overlay -->
+  <div id="idle-state">
+    <div class="idle-pulse"></div>
+    <p>Play something on Spotify…</p>
+  </div>
+
+  <!-- Settings panel -->
+  <div id="settings-panel" class="hidden">
+    <h3>Settings</h3>
+    <label>Word Size
+      <input type="range" id="font-size-slider" min="55" max="150" step="5" value="90"/>
+    </label>
+    <label>Font Style
+      <select id="font-family-select">
+        <option value="auto">Auto (Match Genre)</option>
+        <option value="'Montserrat', sans-serif">Montserrat (IG Story)</option>
+        <option value="'Outfit', sans-serif">Outfit (Clean Modern)</option>
+        <option value="'Bebas Neue', sans-serif">Bebas Neue (Bold Street)</option>
+        <option value="'Orbitron', sans-serif">Orbitron (Cyber / EDM)</option>
+        <option value="'Syne', sans-serif">Syne (Artistic Wide)</option>
+        <option value="'Playfair Display', Georgia, serif">Playfair Display (Editorial)</option>
+        <option value="'Cormorant Garamond', Georgia, serif">Cormorant Garamond (Poetic)</option>
+        <option value="'Plus Jakarta Sans', sans-serif">Plus Jakarta Sans (Lo-Fi)</option>
+        <option value="'Space Grotesk', sans-serif">Space Grotesk (Tech)</option>
+      </select>
+    </label>
+    <label>Font Color
+      <select id="font-color-select">
+        <option value="auto">Auto (White + Glow)</option>
+        <option value="#ffffff">Pure White</option>
+        <option value="#fef3c7">Warm Cream</option>
+        <option value="#fbcfe8">Blush Pink</option>
+        <option value="#bae6fd">Ice Cyan</option>
+        <option value="#ddd6fe">Soft Lavender</option>
+        <option value="#fde68a">Sunset Gold</option>
+        <option value="#a7f3d0">Neon Mint</option>
+      </select>
+    </label>
+    <label>Lyric Animation
+      <select id="lyric-style-select">
+        <option value="auto">Auto (Genre + Song Seed)</option>
+        <option value="ig_story">IG Story Pop (One by One)</option>
+        <option value="karaoke_sweep">Karaoke Sweep (Clean)</option>
+        <option value="horizon_glide">Horizon Glide (Calm)</option>
+        <option value="typewriter_stack">Poetic Stack (Calm)</option>
+        <option value="wave_ribbon">Wave Ribbon</option>
+        <option value="constellation">Constellation Stars</option>
+        <option value="bloom_float">Lantern Bloom</option>
+        <option value="rain_drop">Raindrop Drift</option>
+        <option value="spotlight_stage">Stage Spotlight</option>
+        <option value="orbital_vortex">Orbital Vortex</option>
+        <option value="kinetic_slam">Kinetic Slam (Rap)</option>
+        <option value="typewriter_glitch">Glitch Pulse</option>
+      </select>
+    </label>
+    <label>Genre / Vibe
+      <select id="theme-select">
+        <option value="auto">Auto (Detect from Song)</option>
+        <option value="ig_story">IG Story / Minimal</option>
+        <option value="rap">Rap / Hip-Hop</option>
+        <option value="energetic">EDM / Dance</option>
+        <option value="rock">Rock / Psychedelic</option>
+        <option value="chill">Chill / Lo-Fi</option>
+        <option value="jazz">Jazz / Acoustic</option>
+        <option value="sad">Sad / Ballad</option>
+        <option value="romantic">Romantic / Soul</option>
+        <option value="happy">Upbeat / Pop</option>
+        <option value="dreamy">Dreamy / Cosmic</option>
+      </select>
+    </label>
+    <label>English Spelled Lyrics (Non-English)
+      <input type="checkbox" id="romanize-toggle" checked/>
+    </label>
+    <label>Background FX
+      <input type="checkbox" id="bg-toggle" checked/>
+    </label>
+    <label>Beat Reactor
+      <select id="reactor-select">
+        <option value="auto">Auto (Changes per Song)</option>
+        <option value="top_bottom">Top &amp; Bottom Spectrum</option>
+        <option value="sides">Left &amp; Right Stereo</option>
+        <option value="frame">Perimeter Aura Frame</option>
+        <option value="radial_halo">Center Halo Ring</option>
+        <option value="bottom_wave">Horizon Waveform</option>
+        <option value="corner_lasers">4-Corner Beat Lasers</option>
+        <option value="off">Off</option>
+      </select>
+    </label>
+    <label>Now Playing Display
+      <select id="np-style-select">
+        <option value="floating_vinyl">Floating Vinyl (Infused)</option>
+        <option value="corner_glass">Editorial Story Card</option>
+        <option value="bottom_pill">Bottom Center Pill</option>
+        <option value="ambient_watermark">Minimalist Poster</option>
+        <option value="hidden">Hidden (Lyrics Only)</option>
+      </select>
+    </label>
+    <label>Performance / PC Mode
+      <select id="perf-select">
+        <option value="auto">Auto (Adapts to PC)</option>
+        <option value="high">High Quality</option>
+        <option value="low">Low-End PC / Smooth</option>
+      </select>
+    </label>
+    <label>Always Show Player Controls
+      <input type="checkbox" id="keep-controls-toggle"/>
+    </label>
+    <label>Bottom Sing-Along Line
+      <input type="checkbox" id="singbar-toggle"/>
+    </label>
+    <label>Show ambient words
+      <input type="checkbox" id="show-all-toggle" checked/>
+    </label>
+    <button id="btn-close-settings">✕ Close</button>
+  </div>
+</div>
+
+<script src="config.js?v=20261126"></script>
+<script src="spotify.js?v=20261126"></script>
+<script src="lyrics.js?v=20261126"></script>
+<script src="visualizer.js?v=20261126"></script>
+<script src="app.js?v=20261126"></script>
+</body>
+</html>
