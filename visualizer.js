@@ -415,37 +415,75 @@ const BgEngine = (() => {
     ctx.restore();
   }
 
-  /* 4. RAIN (Sad / Ballad): Moody Storm Clouds + Water Ripples */
+  /* 4. RAIN (Sad / Ballad): Moody Storm Clouds + Parallax Rain + Water Ripples */
+  const _bgRainDrops = [];
   function _drawRain() {
     const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, '#050714'); g.addColorStop(0.65, '#0b1028'); g.addColorStop(1, '#060918');
+    g.addColorStop(0, _vibe.bg[0] || '#050714');
+    g.addColorStop(0.65, _vibe.bg[1] || '#0b1028');
+    g.addColorStop(1, _vibe.bg[2] || '#040610');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 
     // Drifting storm cloud banks at the top
     for (let i = 0; i < 6; i++) {
       const cx = ((W * (i * 0.22) + _t * 14 * (i % 2 === 0 ? 1 : 0.7)) % (W + 300)) - 150;
       const cy = H * (0.12 + (i % 3) * 0.07);
-      _blob(cx, cy, W * 0.26, _vibe.accent, 0.14);
+      _blob(cx, cy, W * 0.26, _vibe.accent, 0.12 + _beat * 0.05);
+    }
+
+    // 3-layer realistic parallax rain streaks
+    if (!_bgRainDrops.length) {
+      for (let i = 0; i < 110; i++) {
+        const layer = i % 3;
+        _bgRainDrops.push({
+          x: Math.random(), y: Math.random(),
+          vy: 0.008 + layer * 0.007 + Math.random() * 0.005,
+          len: 12 + layer * 14 + Math.random() * 10,
+          layer
+        });
+      }
+    }
+    const lowEnd = !!window.__LV_LOW_END;
+    const dropCount = lowEnd ? 55 : _bgRainDrops.length;
+    const wind = 0.0018 + Math.sin(_t * 0.35) * 0.0009;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < dropCount; i++) {
+      const d = _bgRainDrops[i];
+      d.x += wind * (1 + d.layer * 0.35) * _pace;
+      d.y += d.vy * (1 + _beat * 0.25) * _pace;
+      if (d.y > 1.05) {
+        d.y = -0.05; d.x = Math.random();
+        if (d.layer === 2 && _ripples.length < 14 && Math.random() < 0.35) {
+          _ripples.push({ x: d.x * W, y: H * (0.76 + Math.random() * 0.20), r: 2, maxR: 35 + Math.random() * 48 });
+        }
+      }
+      if (d.x > 1.05) d.x -= 1.1;
+      const sx = d.x * W, sy = d.y * H;
+      const dx = wind * W * 1.4, dy = d.len;
+      ctx.strokeStyle = d.layer === 2 ? '#e2e8f0' : _vibe.accent;
+      ctx.lineWidth = d.layer === 0 ? 0.7 : (d.layer === 1 ? 1.1 : 1.5);
+      ctx.globalAlpha = d.layer === 0 ? 0.14 : (d.layer === 1 ? 0.24 : 0.36);
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + dx, sy + dy); ctx.stroke();
     }
 
     // Expanding raindrop ripples on lower third
-    if (Math.random() < 0.08 && _ripples.length < 10) {
+    if (Math.random() < 0.10 && _ripples.length < 14) {
       _ripples.push({
-        x: W * (0.1 + Math.random() * 0.8),
-        y: H * (0.72 + Math.random() * 0.22),
+        x: W * (0.08 + Math.random() * 0.84),
+        y: H * (0.74 + Math.random() * 0.22),
         r: 2,
-        maxR: 45 + Math.random() * 60
+        maxR: 40 + Math.random() * 55
       });
     }
-    ctx.save();
     for (let i = _ripples.length - 1; i >= 0; i--) {
       const rp = _ripples[i];
-      rp.r += 0.9 * _pace;
-      const a = (1 - rp.r / rp.maxR) * 0.35;
+      rp.r += 0.95 * _pace;
+      const a = (1 - rp.r / rp.maxR) * 0.38;
       if (a <= 0.01) { _ripples.splice(i, 1); continue; }
       ctx.strokeStyle = _vibe.accent;
       ctx.globalAlpha = a;
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.25;
       ctx.beginPath();
       ctx.ellipse(rp.x, rp.y, rp.r, rp.r * 0.28, 0, 0, Math.PI * 2);
       ctx.stroke();
@@ -657,19 +695,20 @@ const FxEngine = (() => {
   let _sSub = 0, _sKick = 0, _sSnare = 0, _sHat = 0;
   let _nlOrbitAngle = 0, _nlGridScroll = 0, _terrainZ = 0, _tunnelRoll = 0, _polyRx = 0.4, _polyRy = 0.2;
   let _nlStars = [], _nlTrailStars = [], _nlMeteors = [], _nlElements = [], _nlRipples = [], _nlStreaks = [];
-  let _3dTunnelRings = [], _3dTunnelStars = [], _3dRingPts = [], _3dMonoliths = [];
+  let _3dTunnelRings = [], _3dTunnelStars = [], _3dRingPts = [], _3dMonoliths = [], _3dRainDrops = [], _3dPuddles = [];
 
-  const SCENE_3D_MODES = ['wireframe_terrain', 'star_tunnel', 'kinetic_polyhedron', 'aurora_ribbons_3d'];
-  const NO_LYRICS_MODES = ['starlight_trails', 'fluid_aurora', 'orbital_cosmos', 'prism_swarm', 'cyber_horizon', 'nebula_ripples'];
+  const SCENE_3D_MODES = ['wireframe_terrain', 'star_tunnel', 'kinetic_polyhedron', 'aurora_ribbons_3d', 'rain_storm_3d'];
+  const NO_LYRICS_MODES = ['starlight_trails', 'fluid_aurora', 'orbital_cosmos', 'prism_swarm', 'cyber_horizon', 'nebula_ripples', 'rain_atmosphere'];
   const COLOR_GRADIENTS = {
-    aurora:    { c1: '#22d3ee', c2: '#34d399', c3: '#a855f7', sky: ['#020814', '#061626', '#01040a'] },
-    sunset:    { c1: '#f97316', c2: '#ec4899', c3: '#facc15', sky: ['#14050c', '#220918', '#090206'] },
-    cosmic:    { c1: '#a855f7', c2: '#38bdf8', c3: '#f472b6', sky: ['#070414', '#110828', '#03020a'] },
-    moonlight: { c1: '#e2e8f0', c2: '#60a5fa', c3: '#818cf8', sky: ['#02040c', '#060c1f', '#010206'] },
-    ocean:     { c1: '#0ea5e9', c2: '#2dd4bf', c3: '#38bdf8', sky: ['#010a14', '#031829', '#01050a'] },
-    cyber:     { c1: '#f43f5e', c2: '#06b6d4', c3: '#a855f7', sky: ['#090212', '#150426', '#040108'] },
-    solar:     { c1: '#fbbf24', c2: '#f97316', c3: '#fef08a', sky: ['#120902', '#201104', '#080401'] },
-    emerald:   { c1: '#10b981', c2: '#a3e635', c3: '#2dd4bf', sky: ['#02100a', '#051e13', '#010805'] }
+    aurora:     { c1: '#22d3ee', c2: '#34d399', c3: '#a855f7', sky: ['#020814', '#061626', '#01040a'] },
+    sunset:     { c1: '#f97316', c2: '#ec4899', c3: '#facc15', sky: ['#14050c', '#220918', '#090206'] },
+    cosmic:     { c1: '#a855f7', c2: '#38bdf8', c3: '#f472b6', sky: ['#070414', '#110828', '#03020a'] },
+    moonlight:  { c1: '#e2e8f0', c2: '#60a5fa', c3: '#818cf8', sky: ['#02040c', '#060c1f', '#010206'] },
+    ocean:      { c1: '#0ea5e9', c2: '#2dd4bf', c3: '#38bdf8', sky: ['#010a14', '#031829', '#01050a'] },
+    rain_night: { c1: '#7dd3fc', c2: '#94a3b8', c3: '#38bdf8', sky: ['#030712', '#0a1428', '#02040a'] },
+    cyber:      { c1: '#f43f5e', c2: '#06b6d4', c3: '#a855f7', sky: ['#090212', '#150426', '#040108'] },
+    solar:      { c1: '#fbbf24', c2: '#f97316', c3: '#fef08a', sky: ['#120902', '#201104', '#080401'] },
+    emerald:    { c1: '#10b981', c2: '#a3e635', c3: '#2dd4bf', sky: ['#02100a', '#051e13', '#010805'] }
   };
 
   function setNoLyricsMode(active, bpm = 105) {
@@ -786,6 +825,16 @@ const FxEngine = (() => {
         w: 0.26 + (i % 3) * 0.08,
         h: 0.85 + (i % 4) * 0.28,
         phase: i * 0.9,
+        colorIdx: i % 3
+      });
+    }
+    for (let i = 0; i < 120; i++) {
+      _3dRainDrops.push({
+        x: (Math.random() - 0.5) * 9.0,
+        y: -2.8 + Math.random() * 4.5,
+        z: 1.2 + Math.random() * 9.8,
+        speed: 0.075 + Math.random() * 0.065,
+        len: 0.22 + Math.random() * 0.24,
         colorIdx: i % 3
       });
     }
@@ -1028,6 +1077,64 @@ const FxEngine = (() => {
     });
   }
 
+  function _draw3DRainStorm(t, cols, lowEnd, alphaScale) {
+    const cx = W * 0.5, cy = H * 0.48;
+    const fov = Math.min(W, H) * 0.72;
+    const groundY = 1.68;
+    const wind = 0.014 + Math.sin(t * 0.45) * 0.006 + _sSub * 0.008;
+
+    // Subtle atmospheric horizon mist (Sub-Bass)
+    const mistG = ctx.createLinearGradient(0, H * 0.55, 0, H);
+    mistG.addColorStop(0, 'transparent');
+    mistG.addColorStop(0.5, cols.c1 + '16');
+    mistG.addColorStop(1, cols.c2 + '22');
+    ctx.fillStyle = mistG;
+    ctx.globalAlpha = (0.45 + _sSub * 0.35) * alphaScale;
+    ctx.fillRect(0, H * 0.55, W, H * 0.45);
+
+    // 3D perspective falling raindrops
+    const dropCount = lowEnd ? 60 : _3dRainDrops.length;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < dropCount; i++) {
+      const d = _3dRainDrops[i];
+      d.x += wind;
+      d.y += d.speed * (1 + _sKick * 0.35);
+      if (d.y >= groundY) {
+        if (_3dPuddles.length < (lowEnd ? 14 : 26) && Math.random() < 0.45) {
+          _3dPuddles.push({ x: d.x, z: d.z, r: 0.03, maxR: 0.32 + _sKick * 0.28, alpha: 0.75, col: d.colorIdx === 0 ? cols.c1 : cols.c2 });
+        }
+        d.y = -2.8 - Math.random() * 0.8;
+        d.x = (Math.random() - 0.5) * 9.0;
+        d.z = 1.2 + Math.random() * 9.8;
+      }
+      const sc = fov / d.z;
+      const sx1 = cx + d.x * sc, sy1 = cy + d.y * sc;
+      const sx2 = cx + (d.x - wind * 2.2) * sc, sy2 = cy + (d.y - d.len) * sc;
+      const fade = Math.max(0.08, Math.min(1, (11.2 - d.z) / 9.5));
+      ctx.strokeStyle = d.colorIdx === 0 ? '#e2e8f0' : (d.colorIdx === 1 ? cols.c1 : cols.c2);
+      ctx.lineWidth = Math.max(0.8, (2.6 / d.z) * (1 + _sHat * 0.35));
+      ctx.globalAlpha = fade * (0.28 + _sHat * 0.34) * alphaScale;
+      ctx.beginPath(); ctx.moveTo(sx1, sy1); ctx.lineTo(sx2, sy2); ctx.stroke();
+    }
+
+    // 3D perspective puddle splash ripples on the ground plane
+    for (let i = _3dPuddles.length - 1; i >= 0; i--) {
+      const p = _3dPuddles[i];
+      p.r += 0.014 * (1 + _sSnare * 0.6);
+      p.alpha *= 0.945;
+      if (p.alpha < 0.03 || p.r > p.maxR) { _3dPuddles.splice(i, 1); continue; }
+      const sc = fov / p.z;
+      const sx = cx + p.x * sc, sy = cy + groundY * sc;
+      const rx = p.r * sc, ry = rx * 0.26;
+      ctx.strokeStyle = p.col;
+      ctx.lineWidth = Math.max(1.0, 2.2 / p.z + _sKick * 0.8);
+      ctx.globalAlpha = p.alpha * alphaScale;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
   function _draw3DScene(t) {
     if (_scene3D === 'off') return;
     _ensure3DPools();
@@ -1043,6 +1150,7 @@ const FxEngine = (() => {
     if (mode === 'star_tunnel')            _draw3DStarTunnel(t, cols, lowEnd, alphaScale);
     else if (mode === 'kinetic_polyhedron') _draw3DPolyhedron(t, cols, lowEnd, alphaScale);
     else if (mode === 'aurora_ribbons_3d')  _draw3DAuroraRibbons(t, cols, lowEnd, alphaScale);
+    else if (mode === 'rain_storm_3d')      _draw3DRainStorm(t, cols, lowEnd, alphaScale);
     else                                    _draw3DWireframeTerrain(t, cols, lowEnd, alphaScale);
     ctx.restore();
   }
@@ -1500,6 +1608,63 @@ const FxEngine = (() => {
     }
   }
 
+  function _drawRainAtmosphere(t, cols, lowEnd) {
+    // Deep rainy night sky backdrop
+    const skyG = ctx.createLinearGradient(0, 0, 0, H);
+    skyG.addColorStop(0, cols.sky[0]);
+    skyG.addColorStop(0.65, cols.sky[1]);
+    skyG.addColorStop(1, cols.sky[2]);
+    ctx.fillStyle = skyG;
+    ctx.globalAlpha = 0.85;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.globalCompositeOperation = 'screen';
+    // Soft blurred city/window bokeh lights (Sub-Bass)
+    const bokehN = lowEnd ? 8 : 16;
+    for (let i = 0; i < bokehN; i++) {
+      const el = _nlElements[i];
+      const bx = el.x * W + Math.sin(t * 0.3 + el.phase) * 14;
+      const by = el.y * H * 0.72;
+      const br = 22 + (i % 4) * 14 + _sSub * 16;
+      const bg = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+      bg.addColorStop(0, (i % 2 === 0 ? cols.c1 : cols.c2) + '30');
+      bg.addColorStop(1, 'transparent');
+      ctx.globalAlpha = 0.35 + _sSub * 0.35;
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Slanted glowing rain streaks (Hi-Hat + Kick)
+    const dropN = lowEnd ? 50 : 95;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < dropN; i++) {
+      const el = _nlElements[i % _nlElements.length];
+      const sp = (0.012 + (i % 5) * 0.004) * (1 + _sKick * 0.4);
+      const px = ((el.x + t * 0.08 + i * 0.07) % 1.1) * W;
+      const py = ((el.y + t * sp * 28 + i * 0.13) % 1.05) * H;
+      const len = 18 + (i % 4) * 10 + _sHat * 14;
+      ctx.strokeStyle = i % 3 === 0 ? '#e2e8f0' : (i % 3 === 1 ? cols.c1 : cols.c2);
+      ctx.lineWidth = i % 3 === 0 ? 1.6 : 1.0;
+      ctx.globalAlpha = 0.18 + _sHat * 0.36;
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + len * 0.16, py + len); ctx.stroke();
+    }
+
+    // Beat-synced puddle ripples on lower third (Kick + Snare)
+    const cx = W * 0.5, cy = H * 0.80;
+    for (let i = _nlRipples.length - 1; i >= 0; i--) {
+      const rp = _nlRipples[i];
+      rp.r += rp.vr * (1 + _sSnare * 0.4);
+      rp.alpha *= 0.968;
+      if (rp.alpha < 0.02 || rp.r > Math.min(W, H) * 0.45) { _nlRipples.splice(i, 1); continue; }
+      ctx.strokeStyle = rp.col;
+      ctx.lineWidth = rp.lw * 0.75;
+      ctx.globalAlpha = rp.alpha * 0.85;
+      ctx.beginPath();
+      ctx.ellipse(cx + Math.sin(i * 2.3) * W * 0.18, cy + Math.cos(i * 1.7) * H * 0.06, rp.r, rp.r * 0.25, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
   function _drawDancingShapes(t) {
     if (!_noLyricsActive) return;
     _ensureNoLyricsPools();
@@ -1517,6 +1682,7 @@ const FxEngine = (() => {
     else if (mode === 'prism_swarm')      _drawPrismSwarm(t, cols, lowEnd);
     else if (mode === 'cyber_horizon')    _drawCyberHorizon(t, cols, lowEnd);
     else if (mode === 'nebula_ripples')   _drawNebulaRipples(t, cols, lowEnd);
+    else if (mode === 'rain_atmosphere')  _drawRainAtmosphere(t, cols, lowEnd);
     else                                  _drawFluidAurora(t, cols, lowEnd);
     ctx.restore();
   }
