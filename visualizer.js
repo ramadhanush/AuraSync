@@ -4298,11 +4298,11 @@ const ThreeEngine = (() => {
         texturePosition: { value: null },
         textureDefaultPosition: { value: defTex },
         time: { value: 0 },
-        speed: { value: 0.095 },
-        dieSpeed: { value: 0.008 },
+        speed: { value: 0.032 },
+        dieSpeed: { value: 0.005 },
         radius: { value: 1.0 },
-        curlSize: { value: 0.22 },
-        attraction: { value: 0.9 },
+        curlSize: { value: 0.16 },
+        attraction: { value: 0.55 },
         followPos: { value: new THREE.Vector3(0, 0, 0) }
       },
       vertexShader: `void main(){ gl_Position = vec4(position, 1.0); }`,
@@ -5227,12 +5227,12 @@ const ThreeEngine = (() => {
 
       _plPosMat.uniforms.texturePosition.value = prevRT.texture;
       _plPosMat.uniforms.time.value = t;
-      _plPosMat.uniforms.speed.value = 0.06 + kick * 0.08 + snare * 0.045;
-      _plPosMat.uniforms.radius.value = 0.78 + sub * 0.55 + kick * 0.35;
+      _plPosMat.uniforms.speed.value = 0.028 + kick * 0.018 + snare * 0.012;
+      _plPosMat.uniforms.radius.value = 0.82 + sub * 0.15 + kick * 0.08;
       _plPosMat.uniforms.followPos.value.set(
-        Math.sin(t * 0.72) * 3.2,
-        Math.cos(t * 1.08) * 1.65,
-        Math.sin(t * 0.54) * 1.6
+        Math.sin(t * 0.22) * 1.8,
+        Math.cos(t * 0.30) * 0.9,
+        Math.sin(t * 0.18) * 1.2
       );
       renderer.setRenderTarget(nextRT);
       renderer.render(_plSimScene, _plSimCam);
@@ -5242,8 +5242,8 @@ const ThreeEngine = (() => {
       _plMat.uniforms.color1.value.setHex(c1);
       _plMat.uniforms.color2.value.setHex(c2);
       _plMat.uniforms.uAlpha.value = noLyrics ? 1.0 : 0.88;
-      _plMat.uniforms.uBeat.value = Math.min(1.0, kick * 0.85 + snare * 0.55);
-      _plPoints.rotation.y = t * 0.1;
+      _plMat.uniforms.uBeat.value = Math.min(1.0, kick * 0.35 + snare * 0.25);
+      _plPoints.rotation.y = t * 0.04;
     } else if (mode === 'aurelia_3d') {
       camera.position.set(Math.sin(t * 0.18) * 0.45, 0.25 + Math.cos(t * 0.22) * 0.25, 7.6);
       camera.lookAt(0, -0.35, -3.2);
