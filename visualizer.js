@@ -3462,8 +3462,8 @@ const ThreeEngine = (() => {
   let _psDirLight, _psActive = false, _psLastLineIdx = -99, _psWordMap = new Map();
   const PS_COLS = 20, PS_ROWS = 11;
   const PS_FILLER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  // Particle Love 3D Curl-Noise Sculpture pools
-  let _plMat, _plPoints;
+  // Particle Love / The-Spirit (Edan Kwan, MIT) FBO Curl-Noise Simulator pools
+  let _plMat, _plPoints, _plRt1, _plRt2, _plSimScene, _plSimCam, _plPosMat, _plCopyMat, _plQuad, _plPing = 0, _plInited = false;
 
   function _hexToInt(hex) {
     if (!hex || typeof hex !== 'string') return 0x38bdf8;
@@ -4175,90 +4175,207 @@ const ThreeEngine = (() => {
     return tex;
   }
 
+  // Adapted from edankwan/The-Spirit (MIT License, Copyright (c) 2015 Edan Kwan)
   function _buildParticleLoveGroup() {
     const g = new THREE.Group();
-    const count = 12000;
-    const pos = new Float32Array(count * 3);
-    const seed = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      // Initial torus-knot / spherical attractor distribution
-      const u = (i / count) * Math.PI * 2;
-      const v = (i % 97) / 97 * Math.PI * 2;
-      const R = 3.2 + (Math.random() - 0.5) * 1.6;
-      const r = 1.1 + (Math.random() - 0.5) * 0.9;
-      pos[i * 3]     = (R + r * Math.cos(v)) * Math.cos(u * 3);
-      pos[i * 3 + 1] = r * Math.sin(v) + Math.sin(u * 2) * 1.4;
-      pos[i * 3 + 2] = (R + r * Math.cos(v)) * Math.sin(u * 3);
-      seed[i * 3]     = Math.random();
-      seed[i * 3 + 1] = Math.random();
-      seed[i * 3 + 2] = Math.random();
+    const SIZE = 128; // 16,384 GPU-simulated curl-noise particles
+    const AMOUNT = SIZE * SIZE;
+
+    const data = new Float32Array(AMOUNT * 4);
+    for (let i = 0; i < AMOUNT; i++) {
+      const r = (0.5 + Math.random() * 0.5) * 4.5;
+      const phi = (Math.random() - 0.5) * Math.PI;
+      const theta = Math.random() * Math.PI * 2;
+      data[i * 4]     = r * Math.cos(theta) * Math.cos(phi);
+      data[i * 4 + 1] = r * Math.sin(phi);
+      data[i * 4 + 2] = r * Math.sin(theta) * Math.cos(phi);
+      data[i * 4 + 3] = Math.random();
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 3));
+    const defTex = new THREE.DataTexture(data, SIZE, SIZE, THREE.RGBAFormat, THREE.FloatType);
+    defTex.minFilter = THREE.NearestFilter;
+    defTex.magFilter = THREE.NearestFilter;
+    defTex.needsUpdate = true;
+
+    const rtOpts = {
+      wrapS: THREE.ClampToEdgeWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      format: THREE.RGBAFormat,
+      type: THREE.HalfFloatType,
+      depthBuffer: false,
+      stencilBuffer: false
+    };
+    _plRt1 = new THREE.WebGLRenderTarget(SIZE, SIZE, rtOpts);
+    _plRt2 = new THREE.WebGLRenderTarget(SIZE, SIZE, rtOpts);
+
+    _plSimScene = new THREE.Scene();
+    _plSimCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+    _plCopyMat = new THREE.ShaderMaterial({
+      uniforms: { uTex: { value: defTex } },
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position, 1.0); }`,
+      fragmentShader: `uniform sampler2D uTex; varying vec2 vUv; void main(){ gl_FragColor = texture2D(uTex, vUv); }`
+    });
+
+    const NOISE_GLSL = `
+      vec4 mod289(vec4 x){return x-floor(x*(1.0/289.0))*289.0;}
+      float mod289(float x){return x-floor(x*(1.0/289.0))*289.0;}
+      vec4 permute(vec4 x){return mod289(((x*34.0)+1.0)*x);}
+      float permute(float x){return mod289(((x*34.0)+1.0)*x);}
+      vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-0.85373472095314*r;}
+      float taylorInvSqrt(float r){return 1.79284291400159-0.85373472095314*r;}
+      vec4 grad4(float j, vec4 ip){
+        const vec4 ones=vec4(1.0,1.0,1.0,-1.0);
+        vec4 p,s;
+        p.xyz=floor(fract(vec3(j)*ip.xyz)*7.0)*ip.z-1.0;
+        p.w=1.5-dot(abs(p.xyz),ones.xyz);
+        s=vec4(lessThan(p,vec4(0.0)));
+        p.xyz=p.xyz+(s.xyz*2.0-1.0)*s.www;
+        return p;
+      }
+      #define F4 0.309016994374947451
+      vec4 snoise4(vec4 v){
+        const vec4 C=vec4(0.138196601125011,0.276393202250021,0.414589803375032,-0.447213595499958);
+        vec4 i=floor(v+dot(v,vec4(F4)));
+        vec4 x0=v-i+dot(i,C.xxxx);
+        vec4 i0;
+        vec3 isX=step(x0.yzw,x0.xxx);
+        vec3 isYZ=step(x0.zww,x0.yyz);
+        i0.x=isX.x+isX.y+isX.z;
+        i0.yzw=1.0-isX;
+        i0.y+=isYZ.x+isYZ.y;
+        i0.zw+=1.0-isYZ.xy;
+        i0.z+=isYZ.z;
+        i0.w+=1.0-isYZ.z;
+        vec4 i3=clamp(i0,0.0,1.0);
+        vec4 i2=clamp(i0-1.0,0.0,1.0);
+        vec4 i1=clamp(i0-2.0,0.0,1.0);
+        vec4 x1=x0-i1+C.xxxx;
+        vec4 x2=x0-i2+C.yyyy;
+        vec4 x3=x0-i3+C.zzzz;
+        vec4 x4=x0+C.wwww;
+        i=mod289(i);
+        float j0=permute(permute(permute(permute(i.w)+i.z)+i.y)+i.x);
+        vec4 j1=permute(permute(permute(permute(i.w+vec4(i1.w,i2.w,i3.w,1.0))+i.z+vec4(i1.z,i2.z,i3.z,1.0))+i.y+vec4(i1.y,i2.y,i3.y,1.0))+i.x+vec4(i1.x,i2.x,i3.x,1.0));
+        vec4 ip=vec4(1.0/294.0,1.0/49.0,1.0/7.0,0.0);
+        vec4 p0=grad4(j0,ip), p1=grad4(j1.x,ip), p2=grad4(j1.y,ip), p3=grad4(j1.z,ip), p4=grad4(j1.w,ip);
+        vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));
+        p0*=norm.x; p1*=norm.y; p2*=norm.z; p3*=norm.w; p4*=taylorInvSqrt(dot(p4,p4));
+        vec3 values0=vec3(dot(p0,x0),dot(p1,x1),dot(p2,x2));
+        vec2 values1=vec2(dot(p3,x3),dot(p4,x4));
+        vec3 m0=max(0.5-vec3(dot(x0,x0),dot(x1,x1),dot(x2,x2)),0.0);
+        vec2 m1=max(0.5-vec2(dot(x3,x3),dot(x4,x4)),0.0);
+        vec3 temp0=-6.0*m0*m0*values0;
+        vec2 temp1=-6.0*m1*m1*values1;
+        vec3 mmm0=m0*m0*m0;
+        vec2 mmm1=m1*m1*m1;
+        float dx=temp0[0]*x0.x+temp0[1]*x1.x+temp0[2]*x2.x+temp1[0]*x3.x+temp1[1]*x4.x+mmm0[0]*p0.x+mmm0[1]*p1.x+mmm0[2]*p2.x+mmm1[0]*p3.x+mmm1[1]*p4.x;
+        float dy=temp0[0]*x0.y+temp0[1]*x1.y+temp0[2]*x2.y+temp1[0]*x3.y+temp1[1]*x4.y+mmm0[0]*p0.y+mmm0[1]*p1.y+mmm0[2]*p2.y+mmm1[0]*p3.y+mmm1[1]*p4.y;
+        float dz=temp0[0]*x0.z+temp0[1]*x1.z+temp0[2]*x2.z+temp1[0]*x3.z+temp1[1]*x4.z+mmm0[0]*p0.z+mmm0[1]*p1.z+mmm0[2]*p2.z+mmm1[0]*p3.z+mmm1[1]*p4.z;
+        float dw=temp0[0]*x0.w+temp0[1]*x1.w+temp0[2]*x2.w+temp1[0]*x3.w+temp1[1]*x4.w+mmm0[0]*p0.w+mmm0[1]*p1.w+mmm0[2]*p2.w+mmm1[0]*p3.w+mmm1[1]*p4.w;
+        return vec4(dx,dy,dz,dw)*49.0;
+      }
+      vec3 curl(in vec3 p, in float noiseTime, in float persistence){
+        vec4 xD=vec4(0.0), yD=vec4(0.0), zD=vec4(0.0);
+        for(int i=0;i<3;++i){
+          float twoPowI=pow(2.0,float(i));
+          float scale=0.5*twoPowI*pow(persistence,float(i));
+          xD+=snoise4(vec4(p*twoPowI,noiseTime))*scale;
+          yD+=snoise4(vec4((p+vec3(123.4,129845.6,-1239.1))*twoPowI,noiseTime))*scale;
+          zD+=snoise4(vec4((p+vec3(-9519.0,9051.0,-123.0))*twoPowI,noiseTime))*scale;
+        }
+        return vec3(zD[1]-yD[2], xD[2]-zD[0], yD[0]-xD[1]);
+      }
+    `;
+
+    _plPosMat = new THREE.ShaderMaterial({
+      uniforms: {
+        resolution: { value: new THREE.Vector2(SIZE, SIZE) },
+        texturePosition: { value: null },
+        textureDefaultPosition: { value: defTex },
+        time: { value: 0 },
+        speed: { value: 0.055 },
+        dieSpeed: { value: 0.012 },
+        radius: { value: 1.0 },
+        curlSize: { value: 0.24 },
+        attraction: { value: 1.4 },
+        followPos: { value: new THREE.Vector3(0, 0, 0) }
+      },
+      vertexShader: `void main(){ gl_Position = vec4(position, 1.0); }`,
+      fragmentShader: `
+        uniform vec2 resolution;
+        uniform sampler2D texturePosition;
+        uniform sampler2D textureDefaultPosition;
+        uniform float time;
+        uniform float speed;
+        uniform float dieSpeed;
+        uniform float radius;
+        uniform float curlSize;
+        uniform float attraction;
+        uniform vec3 followPos;
+        ${NOISE_GLSL}
+        void main() {
+          vec2 uv = gl_FragCoord.xy / resolution.xy;
+          vec4 posInfo = texture2D(texturePosition, uv);
+          vec3 pos = posInfo.xyz;
+          float life = posInfo.a - dieSpeed;
+          if (life < 0.0) {
+            vec4 defInfo = texture2D(textureDefaultPosition, uv);
+            pos = defInfo.xyz * (0.45 + 0.12 * sin(time * 3.0)) * radius + followPos;
+            life = 0.55 + fract(defInfo.w * 21.4131 + time * 0.3);
+          } else {
+            vec3 delta = followPos - pos;
+            pos += delta * (0.008 + life * 0.015) * attraction * speed;
+            pos += curl(pos * curlSize, time * 0.25, 0.14 + (1.0 - life) * 0.12) * speed * 1.45;
+          }
+          gl_FragColor = vec4(pos, life);
+        }
+      `
+    });
+
+    _plQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), _plCopyMat);
+    _plSimScene.add(_plQuad);
+
+    const pPos = new Float32Array(AMOUNT * 3);
+    for (let i = 0; i < AMOUNT; i++) {
+      pPos[i * 3]     = (i % SIZE) / SIZE;
+      pPos[i * 3 + 1] = Math.floor(i / SIZE) / SIZE;
+      pPos[i * 3 + 2] = 0;
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
 
     _plMat = new THREE.ShaderMaterial({
       uniforms: {
-        uTime:  { value: 0 },
-        uSub:   { value: 0 },
-        uKick:  { value: 0 },
-        uSnare: { value: 0 },
-        uCol1:  { value: new THREE.Color(0x38bdf8) },
-        uCol2:  { value: new THREE.Color(0xa855f7) },
-        uCol3:  { value: new THREE.Color(0xf472b6) },
+        texturePosition: { value: null },
+        color1: { value: new THREE.Color(0x38bdf8) },
+        color2: { value: new THREE.Color(0xa855f7) },
         uAlpha: { value: 0.85 }
       },
       vertexShader: `
-        attribute vec3 aSeed;
-        uniform float uTime;
-        uniform float uSub;
-        uniform float uKick;
-        uniform float uSnare;
-        varying float vMix;
-        varying float vSpark;
-
-        // Compact 3D curl-like divergence-free flow field
-        vec3 curlFlow(vec3 p, float t) {
-          float s = 0.42;
-          float n1 = sin(p.y * s + t * 0.7) * cos(p.z * s - t * 0.5);
-          float n2 = sin(p.z * s + t * 0.6) * cos(p.x * s + t * 0.8);
-          float n3 = sin(p.x * s - t * 0.75) * cos(p.y * s + t * 0.45);
-          return vec3(n1 - n3, n2 - n1, n3 - n2);
-        }
-
+        uniform sampler2D texturePosition;
+        varying float vLife;
         void main() {
-          float t = uTime * (0.45 + uSnare * 0.25);
-          vec3 p = position;
-          // Multi-step curl advection for organic smoke/silk ribbon trails
-          vec3 f1 = curlFlow(p * 0.85 + aSeed * 1.4, t);
-          vec3 f2 = curlFlow((p + f1) * 0.65, t * 1.3);
-          p += (f1 * (1.35 + uSub * 1.1) + f2 * (0.85 + uKick * 0.95));
-          p *= (1.0 + uKick * 0.14);
-
-          vMix = fract(aSeed.x + length(f1) * 0.35);
-          vSpark = 0.5 + 0.5 * sin(uTime * 2.5 + aSeed.y * 12.0);
-          vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          gl_PointSize = clamp((14.0 + aSeed.z * 16.0 + uKick * 8.0) / max(1.0, -mv.z), 1.5, 9.0);
+          vec4 posInfo = texture2D(texturePosition, position.xy);
+          vec4 mv = modelViewMatrix * vec4(posInfo.xyz, 1.0);
+          vLife = posInfo.w;
+          gl_PointSize = clamp(28.0 / max(1.0, length(mv.xyz)) * smoothstep(0.0, 0.25, posInfo.w), 1.2, 6.5);
           gl_Position = projectionMatrix * mv;
         }
       `,
       fragmentShader: `
-        uniform vec3 uCol1;
-        uniform vec3 uCol2;
-        uniform vec3 uCol3;
+        uniform vec3 color1;
+        uniform vec3 color2;
         uniform float uAlpha;
-        varying float vMix;
-        varying float vSpark;
+        varying float vLife;
         void main() {
           vec2 d = gl_PointCoord - 0.5;
           float r = length(d);
           if (r > 0.5) discard;
-          float soft = pow(1.0 - r * 2.0, 2.2);
-          vec3 col = vMix < 0.5
-            ? mix(uCol1, uCol2, vMix * 2.0)
-            : mix(uCol2, uCol3, (vMix - 0.5) * 2.0);
-          col = mix(col, vec3(1.0), soft * 0.35 * vSpark);
-          gl_FragColor = vec4(col, soft * uAlpha * (0.45 + vSpark * 0.55));
+          float soft = pow(1.0 - r * 2.0, 1.8);
+          vec3 col = mix(color2, color1, smoothstep(0.0, 0.75, vLife));
+          gl_FragColor = vec4(col, soft * uAlpha * smoothstep(0.0, 0.2, vLife));
         }
       `,
       transparent: true,
@@ -4266,7 +4383,7 @@ const ThreeEngine = (() => {
       blending: THREE.AdditiveBlending
     });
 
-    _plPoints = new THREE.Points(geo, _plMat);
+    _plPoints = new THREE.Points(pGeo, _plMat);
     _plPoints.position.set(0, 0, -2.5);
     g.add(_plPoints);
     return g;
@@ -4674,18 +4791,43 @@ const ThreeEngine = (() => {
         tile.sideMat.color.lerp(tgtSide, 0.14);
       }
     } else if (mode === 'particle_love_3d') {
-      camera.position.set(Math.sin(t * 0.22) * 1.4, Math.cos(t * 0.16) * 0.8, 9.2);
+      camera.position.set(0, 0.2, 9.2);
       camera.lookAt(0, 0, -2.5);
       camera.rotation.z = 0;
-      _plPoints.rotation.y = t * 0.12;
-      _plMat.uniforms.uTime.value = t;
-      _plMat.uniforms.uSub.value = sub;
-      _plMat.uniforms.uKick.value = kick;
-      _plMat.uniforms.uSnare.value = snare;
-      _plMat.uniforms.uCol1.value.setHex(c1);
-      _plMat.uniforms.uCol2.value.setHex(c2);
-      _plMat.uniforms.uCol3.value.setHex(c3);
+
+      if (!_plInited) {
+        _plInited = true;
+        _plQuad.material = _plCopyMat;
+        renderer.setRenderTarget(_plRt1);
+        renderer.render(_plSimScene, _plSimCam);
+        renderer.setRenderTarget(_plRt2);
+        renderer.render(_plSimScene, _plSimCam);
+        renderer.setRenderTarget(null);
+        _plQuad.material = _plPosMat;
+      }
+
+      const prevRT = _plPing === 0 ? _plRt1 : _plRt2;
+      const nextRT = _plPing === 0 ? _plRt2 : _plRt1;
+      _plPing = 1 - _plPing;
+
+      _plPosMat.uniforms.texturePosition.value = prevRT.texture;
+      _plPosMat.uniforms.time.value = t;
+      _plPosMat.uniforms.speed.value = 0.045 + kick * 0.065 + snare * 0.035;
+      _plPosMat.uniforms.radius.value = 0.85 + sub * 0.55 + kick * 0.35;
+      _plPosMat.uniforms.followPos.value.set(
+        Math.sin(t * 0.75) * 2.8,
+        Math.sin(t * 1.15) * 1.5,
+        Math.cos(t * 0.65) * 1.8
+      );
+      renderer.setRenderTarget(nextRT);
+      renderer.render(_plSimScene, _plSimCam);
+      renderer.setRenderTarget(null);
+
+      _plMat.uniforms.texturePosition.value = nextRT.texture;
+      _plMat.uniforms.color1.value.setHex(c1);
+      _plMat.uniforms.color2.value.setHex(c2);
       _plMat.uniforms.uAlpha.value = noLyrics ? 0.92 : 0.65;
+      _plPoints.rotation.y = t * 0.08;
     }
 
     renderer.render(scene, camera);
