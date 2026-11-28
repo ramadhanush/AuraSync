@@ -702,6 +702,11 @@ function initSettings() {
     if (updateStatus) updateStatus.textContent = 'Checking GitHub…';
     try {
       const res = await fetch('/api/update', { method: 'POST' });
+      if (res.status === 404) {
+        if (updateStatus) updateStatus.textContent = 'Restart python server.py once to enable live update';
+        btnUpdate.disabled = false;
+        return;
+      }
       const data = await res.json();
       if (data.ok && data.updated) {
         if (updateStatus) updateStatus.textContent = `Updated v${data.localVer} → v${data.remoteVer}! Refreshing…`;
