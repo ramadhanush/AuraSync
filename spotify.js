@@ -123,25 +123,32 @@ const Spotify = (() => {
   /* Current playback with RTT-adjusted progress */
   async function getCurrentlyPlaying() {
     const t0  = performance.now();
-    const data = await _api('/me/player');
+    let data = await _api('/me/player?additional_types=track,episode');
+    if (data && !data.error && !data.item) {
+      const cp = await _api('/me/player/currently-playing?additional_types=track,episode');
+      if (cp && cp.item) data = cp;
+    }
     const rtt = performance.now() - t0;
     if (!data) return { authError: true };
     if (data.error === 401 || data.error === 403) return { authError: true, status: data.error };
     if (data.ok && !data.item) return { idle: true };
     if (!data.item) return { idle: true };
     const adj = data.is_playing ? Math.round(rtt / 2) : 0;
+    const item = data.item;
+    const artists = Array.isArray(item.artists) ? item.artists : [];
+    const album = item.album || item.show || {};
     return {
       isPlaying:     data.is_playing,
-      progressMs:    data.progress_ms + adj,
-      durationMs:    data.item.duration_ms,
+      progressMs:    (data.progress_ms || 0) + adj,
+      durationMs:    item.duration_ms || 180000,
       volumePercent: data.device?.volume_percent ?? 80,
-      trackId:       data.item.id,
-      trackName:     data.item.name,
-      artistId:      data.item.artists?.[0]?.id || '',
-      artistName:    data.item.artists.map(a=>a.name).join(', '),
-      albumName:     data.item.album.name,
-      albumArtUrl:   data.item.album.images?.[0]?.url || '',
-      albumArtSmall: data.item.album.images?.[1]?.url || data.item.album.images?.[0]?.url || '',
+      trackId:       item.id,
+      trackName:     item.name,
+      artistId:      artists[0]?.id || '',
+      artistName:    artists.map(a=>a.name).join(', ') || item.show?.publisher || '',
+      albumName:     album.name || '',
+      albumArtUrl:   album.images?.[0]?.url || item.images?.[0]?.url || '',
+      albumArtSmall: album.images?.[1]?.url || album.images?.[0]?.url || item.images?.[0]?.url || '',
       serverMs:      Date.now()
     };
   }

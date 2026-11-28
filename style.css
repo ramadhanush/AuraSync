@@ -266,6 +266,7 @@ body.np-hidden #hud-left { display:none !important; }
   border:1px solid rgba(255,255,255,0.22);
   box-shadow: 0 6px 24px rgba(0,0,0,0.55), 0 0 22px var(--accent, #1DB954);
 }
+#album-art[src=""], #album-art:not([src]) { opacity: 0; }
 @keyframes vinylSpin { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
 
 #track-info { display:flex; flex-direction:column; gap:3px; min-width:0; }
