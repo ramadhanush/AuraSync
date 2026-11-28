@@ -4181,12 +4181,12 @@ const ThreeEngine = (() => {
   // Adapted from edankwan/The-Spirit (MIT License, Copyright (c) 2015 Edan Kwan)
   function _buildParticleLoveGroup() {
     const g = new THREE.Group();
-    const SIZE = 256; // 65,536 GPU-simulated curl-noise particles (edankwan/The-Spirit)
+    const SIZE = 96; // ~9,216 GPU-simulated curl-noise particles (edankwan/The-Spirit)
     const AMOUNT = SIZE * SIZE;
 
     const data = new Float32Array(AMOUNT * 4);
     for (let i = 0; i < AMOUNT; i++) {
-      const r = (0.25 + Math.random() * 0.75) * 2.2;
+      const r = (0.4 + Math.random() * 0.6) * 5.5;
       const phi = (Math.random() - 0.5) * Math.PI;
       const theta = Math.random() * Math.PI * 2;
       data[i * 4]     = r * Math.cos(theta) * Math.cos(phi);
@@ -4298,11 +4298,11 @@ const ThreeEngine = (() => {
         texturePosition: { value: null },
         textureDefaultPosition: { value: defTex },
         time: { value: 0 },
-        speed: { value: 0.032 },
-        dieSpeed: { value: 0.005 },
+        speed: { value: 0.018 },
+        dieSpeed: { value: 0.003 },
         radius: { value: 1.0 },
-        curlSize: { value: 0.16 },
-        attraction: { value: 0.55 },
+        curlSize: { value: 0.08 },
+        attraction: { value: 0.25 },
         followPos: { value: new THREE.Vector3(0, 0, 0) }
       },
       vertexShader: `void main(){ gl_Position = vec4(position, 1.0); }`,
@@ -4325,12 +4325,12 @@ const ThreeEngine = (() => {
           float life = posInfo.a - dieSpeed;
           if (life < 0.0) {
             vec4 defInfo = texture2D(textureDefaultPosition, uv);
-            pos = defInfo.xyz * (0.38 + 0.14 * sin(time * 2.5)) * radius + followPos;
-            life = 0.6 + fract(defInfo.w * 21.4131 + time * 0.3);
+            pos = defInfo.xyz * (0.52 + 0.08 * sin(time * 1.2)) * radius + followPos;
+            life = 0.7 + fract(defInfo.w * 21.4131 + time * 0.15);
           } else {
             vec3 delta = followPos - pos;
-            pos += delta * (0.012 + life * 0.022) * attraction * speed;
-            pos += curl(pos * curlSize, time * 0.28, 0.16 + (1.0 - life) * 0.14) * speed * 1.75;
+            pos += delta * (0.004 + life * 0.006) * attraction * speed;
+            pos += curl(pos * curlSize, time * 0.12, 0.08 + (1.0 - life) * 0.06) * speed * 0.9;
           }
           gl_FragColor = vec4(pos, life);
         }
@@ -4367,9 +4367,9 @@ const ThreeEngine = (() => {
           vec4 posInfo = texture2D(texturePosition, position.xy);
           vec4 mv = modelViewMatrix * vec4(posInfo.xyz, 1.0);
           vLife = posInfo.w;
-          float lifeScale = smoothstep(0.0, 0.22, posInfo.w) * (0.65 + 0.35 * sin(posInfo.w * 3.14159));
-          float sz = (120.0 + uBeat * 55.0) / max(1.0, length(mv.xyz)) * uPixelRatio * lifeScale;
-          gl_PointSize = clamp(sz, 2.5 * uPixelRatio, 16.0 * uPixelRatio);
+          float lifeScale = smoothstep(0.0, 0.3, posInfo.w) * (0.7 + 0.3 * sin(posInfo.w * 3.14159));
+          float sz = (32.0 + uBeat * 8.0) / max(1.0, length(mv.xyz)) * uPixelRatio * lifeScale;
+          gl_PointSize = clamp(sz, 1.0 * uPixelRatio, 5.0 * uPixelRatio);
           gl_Position = projectionMatrix * mv;
         }
       `,
@@ -4383,12 +4383,11 @@ const ThreeEngine = (() => {
           vec2 d = gl_PointCoord - 0.5;
           float r = length(d);
           if (r > 0.5) discard;
-          float halo = smoothstep(0.5, 0.0, r);
-          float core = smoothstep(0.24, 0.0, r);
-          vec3 col = mix(color2, color1, smoothstep(0.0, 0.75, vLife));
-          col = mix(col, vec3(1.0), core * (0.55 + uBeat * 0.25));
-          float alpha = (halo * 0.75 + core * 0.55) * uAlpha * smoothstep(0.0, 0.18, vLife);
-          gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
+          float halo = smoothstep(0.5, 0.05, r);
+          vec3 col = mix(color2, color1, smoothstep(0.0, 0.8, vLife));
+          col += vec3(0.15, 0.2, 0.3) * smoothstep(0.3, 0.0, r) * uBeat * 0.3;
+          float alpha = halo * 0.55 * uAlpha * smoothstep(0.0, 0.25, vLife);
+          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.7));
         }
       `,
       transparent: true,
@@ -5206,7 +5205,7 @@ const ThreeEngine = (() => {
         tile.sideMat.color.lerp(tgtSide, 0.14);
       }
     } else if (mode === 'particle_love_3d') {
-      camera.position.set(0, 0.2, 7.4);
+      camera.position.set(0, 0.3, 11.5);
       camera.lookAt(0, 0, -2.5);
       camera.rotation.z = 0;
 
@@ -5227,12 +5226,12 @@ const ThreeEngine = (() => {
 
       _plPosMat.uniforms.texturePosition.value = prevRT.texture;
       _plPosMat.uniforms.time.value = t;
-      _plPosMat.uniforms.speed.value = 0.028 + kick * 0.018 + snare * 0.012;
-      _plPosMat.uniforms.radius.value = 0.82 + sub * 0.15 + kick * 0.08;
+      _plPosMat.uniforms.speed.value = 0.014 + kick * 0.006 + snare * 0.004;
+      _plPosMat.uniforms.radius.value = 0.9 + sub * 0.06 + kick * 0.03;
       _plPosMat.uniforms.followPos.value.set(
-        Math.sin(t * 0.22) * 1.8,
-        Math.cos(t * 0.30) * 0.9,
-        Math.sin(t * 0.18) * 1.2
+        Math.sin(t * 0.1) * 1.2,
+        Math.cos(t * 0.14) * 0.6,
+        Math.sin(t * 0.08) * 0.8
       );
       renderer.setRenderTarget(nextRT);
       renderer.render(_plSimScene, _plSimCam);
@@ -5242,8 +5241,8 @@ const ThreeEngine = (() => {
       _plMat.uniforms.color1.value.setHex(c1);
       _plMat.uniforms.color2.value.setHex(c2);
       _plMat.uniforms.uAlpha.value = noLyrics ? 1.0 : 0.88;
-      _plMat.uniforms.uBeat.value = Math.min(1.0, kick * 0.35 + snare * 0.25);
-      _plPoints.rotation.y = t * 0.04;
+      _plMat.uniforms.uBeat.value = Math.min(1.0, kick * 0.15 + snare * 0.1);
+      _plPoints.rotation.y = t * 0.018;
     } else if (mode === 'aurelia_3d') {
       camera.position.set(Math.sin(t * 0.18) * 0.45, 0.25 + Math.cos(t * 0.22) * 0.25, 7.6);
       camera.lookAt(0, -0.35, -3.2);
