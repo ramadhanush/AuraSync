@@ -43,6 +43,7 @@ const CHOREO_LABELS = {
   'sphere_globe_3d': '3D Sphere Globe',
   'helix_spiral_3d': '3D Helix Spiral',
   'carousel_ring_3d':'3D Carousel Ring',
+  'plain_sight_3d':  '3D Plain Sight Matrix',
   spotlight_stage:   'Stage Spotlight',
   bloom_float:       'Lantern Bloom',
   typewriter_glitch: 'Glitch Pulse'
@@ -1166,9 +1167,10 @@ const FxEngine = (() => {
 
   function _draw3DScene(t) {
     if (typeof ThreeEngine !== 'undefined' && ThreeEngine.isReady()) {
-      const mode = (_scene3D === 'off')
-        ? 'off'
-        : ((_scene3D && _scene3D !== 'auto') ? _scene3D : _pickAuto3DMode());
+      const psActive = !_noLyricsActive && ThreeEngine.isPlainSightActive && ThreeEngine.isPlainSightActive();
+      const mode = psActive
+        ? 'plain_sight_3d'
+        : ((_scene3D === 'off') ? 'off' : ((_scene3D && _scene3D !== 'auto') ? _scene3D : _pickAuto3DMode()));
       ThreeEngine.render({
         t, mode, cols: _getActiveColors(),
         sub: _sSub, kick: Math.max(_sKick, _beatEnergy * 0.85), snare: Math.max(_sSnare, _beatEnergy * 0.65), hat: _sHat,
@@ -2619,6 +2621,16 @@ class WordUniverse {
     const activeVisualRow = activeWord ? (activeWord.visualRow ?? 0) : 0;
     const effSize = this._getEffSize();
 
+    if (typeof ThreeEngine !== 'undefined' && ThreeEngine.setPlainSightState) {
+      if (choreo === 'plain_sight_3d' && activeLineIdx >= 0) {
+        const lineWords = this.words.filter(w => w.lineIdx === activeLineIdx).map(w => w.text);
+        const activeInLine = activeWord ? (activeWord.wordInLine ?? 0) : -1;
+        ThreeEngine.setPlainSightState(true, activeLineIdx, lineWords, activeInLine);
+      } else {
+        ThreeEngine.setPlainSightState(false, -1, [], -1);
+      }
+    }
+
     for (let i = 0; i < this.words.length; i++) {
       const wo = this.words[i];
       const dist = i - ai;
@@ -3115,9 +3127,14 @@ class WordObj {
       }
     }
 
+    /* ── 17. 3D PLAIN SIGHT MATRIX (Handled by ThreeEngine 3D blocks) ─ */
+    else if (choreo === 'plain_sight_3d') {
+      tAlpha = 0;
+    }
+
     // Same-line readability guarantee: keep all words in the current line
     // crisp, unblurred, and easy to read across every animation!
-    if (sameLine && dist !== 0 && choreo !== 'ig_story') {
+    if (sameLine && dist !== 0 && choreo !== 'ig_story' && choreo !== 'plain_sight_3d') {
       tBlur = 0;
       if (dist < 0) {
         tAlpha = Math.max(tAlpha, 0.80);
@@ -3440,6 +3457,11 @@ const ThreeEngine = (() => {
   // Monolith pools
   const _monoliths = [];
   let _ribbon1, _ribbon2;
+  // Plain Sight 3D Matrix pools
+  const _psTiles = [], _psCharTex = {};
+  let _psDirLight, _psActive = false, _psLastLineIdx = -99, _psWordMap = new Map();
+  const PS_COLS = 14, PS_ROWS = 9;
+  const PS_FILLER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
   function _hexToInt(hex) {
     if (!hex || typeof hex !== 'string') return 0x38bdf8;
@@ -4135,6 +4157,132 @@ const ThreeEngine = (() => {
     return g;
   }
 
+  function _getCharTex(ch) {
+    const key = (ch || ' ').toUpperCase();
+    if (_psCharTex[key]) return _psCharTex[key];
+    const tex = _makeCanvasTex(128, 128, (cx, w, h) => {
+      cx.fillStyle = '#ffffff';
+      cx.fillRect(0, 0, w, h);
+      cx.fillStyle = '#181922';
+      cx.font = '900 88px "Outfit", "Montserrat", "Arial Black", sans-serif';
+      cx.textAlign = 'center';
+      cx.textBaseline = 'middle';
+      cx.fillText(key, w / 2, h / 2 + 4);
+    });
+    _psCharTex[key] = tex;
+    return tex;
+  }
+
+  function _buildPlainSightGroup() {
+    const g = new THREE.Group();
+    g.rotation.z = 0.085; // subtle architectural counter-clockwise tilt like Plain Sight
+
+    const base = new THREE.Mesh(
+      new THREE.PlaneGeometry(34, 24),
+      new THREE.MeshStandardMaterial({ color: 0x0d0f17, roughness: 0.92, metalness: 0.05 })
+    );
+    base.rotation.x = -Math.PI / 2;
+    base.position.y = -0.01;
+    base.receiveShadow = true;
+    g.add(base);
+
+    _psDirLight = new THREE.DirectionalLight(0xffffff, 2.4);
+    _psDirLight.position.set(-9, 14, 7);
+    _psDirLight.castShadow = true;
+    _psDirLight.shadow.mapSize.width = 1024;
+    _psDirLight.shadow.mapSize.height = 1024;
+    _psDirLight.shadow.camera.near = 2;
+    _psDirLight.shadow.camera.far = 36;
+    _psDirLight.shadow.camera.left = -10;
+    _psDirLight.shadow.camera.right = 10;
+    _psDirLight.shadow.camera.top = 8;
+    _psDirLight.shadow.camera.bottom = -8;
+    g.add(_psDirLight);
+
+    const boxGeo = new THREE.BoxGeometry(0.88, 1.0, 0.88);
+    const sideMatBase = new THREE.MeshStandardMaterial({ color: 0x202330, roughness: 0.8, metalness: 0.08 });
+    for (let r = 0; r < PS_ROWS; r++) {
+      for (let c = 0; c < PS_COLS; c++) {
+        const ch = PS_FILLER[(r * 7 + c * 11) % PS_FILLER.length];
+        const topMat = new THREE.MeshStandardMaterial({
+          map: _getCharTex(ch),
+          color: 0x3b4054,
+          roughness: 0.72,
+          metalness: 0.06
+        });
+        const sideMat = sideMatBase.clone();
+        // BoxGeometry face order: +x, -x, +y (top), -y, +z, -z
+        const mesh = new THREE.Mesh(boxGeo, [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+        mesh.position.set((c - (PS_COLS - 1) * 0.5) * 0.96, 0.08, (r - (PS_ROWS - 1) * 0.5) * 0.96);
+        mesh.scale.y = 0.16;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        g.add(mesh);
+        _psTiles.push({
+          mesh, topMat, sideMat,
+          r, c,
+          fillerCh: ch,
+          curH: 0.16,
+          targetH: 0.16,
+          wordIdx: -1
+        });
+      }
+    }
+    return g;
+  }
+
+  function setPlainSightState(active, lineIdx, lineWords, activeWordIdxInLine) {
+    _psActive = !!active;
+    if (!_psActive || !_psTiles.length) return;
+    if (lineIdx !== _psLastLineIdx) {
+      _psLastLineIdx = lineIdx;
+      _psWordMap.clear();
+      // Reset all tiles to neutral filler letters
+      _psTiles.forEach((tile, idx) => {
+        const ch = PS_FILLER[(idx * 13 + Math.max(0, lineIdx) * 7) % PS_FILLER.length];
+        tile.wordIdx = -1;
+        tile.topMat.map = _getCharTex(ch);
+        tile.topMat.needsUpdate = true;
+      });
+      // Lay out current line's words across center rows (rows 2..6)
+      const words = (lineWords || []).slice(0, 12);
+      const rows = [];
+      let curRow = [], curLen = 0;
+      words.forEach((w, wIdx) => {
+        const clean = String(w || '').toUpperCase().replace(/[^A-Z0-9']/g, '');
+        if (!clean.length) return;
+        const need = clean.length + (curRow.length ? 1 : 0);
+        if (curRow.length && curLen + need > PS_COLS - 2) {
+          rows.push(curRow);
+          curRow = []; curLen = 0;
+        }
+        curRow.push({ text: clean.slice(0, PS_COLS - 2), wIdx });
+        curLen += clean.length + (curRow.length > 1 ? 1 : 0);
+      });
+      if (curRow.length) rows.push(curRow);
+
+      const startRow = Math.max(1, Math.floor((PS_ROWS - rows.length) * 0.5));
+      rows.slice(0, PS_ROWS - 2).forEach((rowItems, rOff) => {
+        const r = startRow + rOff;
+        const totalChars = rowItems.reduce((acc, it) => acc + it.text.length, 0) + Math.max(0, rowItems.length - 1);
+        let c = Math.max(1, Math.floor((PS_COLS - totalChars) * 0.5));
+        rowItems.forEach((it) => {
+          for (let k = 0; k < it.text.length && c < PS_COLS; k++) {
+            const tile = _psTiles[r * PS_COLS + c];
+            if (tile) {
+              tile.wordIdx = it.wIdx;
+              tile.topMat.map = _getCharTex(it.text[k]);
+              tile.topMat.needsUpdate = true;
+            }
+            c++;
+          }
+          c++; // 1-cell space between words
+        });
+      });
+    }
+    _psWordMap.set('active', activeWordIdxInLine);
+  }
+
   function init(c) {
     canvas = c;
     if (!canvas || !window.THREE) return false;
@@ -4143,6 +4291,8 @@ const ThreeEngine = (() => {
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(window.innerWidth, window.innerHeight, false);
       renderer.setClearColor(0x000000, 0);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
       scene = new THREE.Scene();
       scene.fog = new THREE.FogExp2(0x030612, 0.032);
@@ -4181,6 +4331,7 @@ const ThreeEngine = (() => {
       _groups.wireframe_terrain   = _buildTerrainGroup();
       _groups.star_tunnel         = _buildTunnelGroup();
       _groups.aurora_ribbons_3d   = _buildMonolithGroup();
+      _groups.plain_sight_3d      = _buildPlainSightGroup();
 
       Object.values(_groups).forEach(gr => { gr.visible = false; scene.add(gr); });
 
@@ -4390,12 +4541,46 @@ const ThreeEngine = (() => {
       r1.needsUpdate = true; r2.needsUpdate = true;
       _ribbon1.material.color.setHex(c1);
       _ribbon2.material.color.setHex(c2);
+    } else if (mode === 'plain_sight_3d') {
+      camera.position.set(0.6, 10.6, 8.8);
+      camera.lookAt(0, 0.2, 0.2);
+      camera.rotation.z = 0;
+      const activeW = _psWordMap.get('active') ?? -1;
+      const colNeutralTop = new THREE.Color(0x40465c);
+      const colNeutralSide = new THREE.Color(0x1f2330);
+      const colActive = new THREE.Color(c1);
+      const colSung1 = new THREE.Color(c2);
+      const colSung2 = new THREE.Color(c3);
+
+      for (let i = 0; i < _psTiles.length; i++) {
+        const tile = _psTiles[i];
+        let tgtH = 0.16;
+        let tgtTop = colNeutralTop;
+        let tgtSide = colNeutralSide;
+        if (tile.wordIdx >= 0) {
+          if (tile.wordIdx === activeW) {
+            tgtH = 1.95 + kick * 0.48;
+            tgtTop = colActive;
+            tgtSide = colActive.clone().multiplyScalar(0.55);
+          } else if (tile.wordIdx < activeW) {
+            tgtH = 1.28;
+            const wc = (tile.wordIdx % 2 === 0) ? colSung1 : colSung2;
+            tgtTop = wc;
+            tgtSide = wc.clone().multiplyScalar(0.52);
+          }
+        }
+        tile.curH += (tgtH - tile.curH) * 0.14;
+        tile.mesh.scale.y = tile.curH;
+        tile.mesh.position.y = tile.curH * 0.5;
+        tile.topMat.color.lerp(tgtTop, 0.14);
+        tile.sideMat.color.lerp(tgtSide, 0.14);
+      }
     }
 
     renderer.render(scene, camera);
   }
 
-  return { init, render, isReady: () => _ready };
+  return { init, render, setPlainSightState, isPlainSightActive: () => _psActive, isReady: () => _ready };
 })();
 
 /* ─────────────────────────────────────────────────────
