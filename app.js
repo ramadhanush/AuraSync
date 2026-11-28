@@ -695,6 +695,30 @@ function initSettings() {
     D.settingsPanel.classList.add('hidden');
   });
 
+  const btnUpdate = document.getElementById('btn-check-update');
+  const updateStatus = document.getElementById('update-status');
+  btnUpdate?.addEventListener('click', async () => {
+    btnUpdate.disabled = true;
+    if (updateStatus) updateStatus.textContent = 'Checking GitHub…';
+    try {
+      const res = await fetch('/api/update', { method: 'POST' });
+      const data = await res.json();
+      if (data.ok && data.updated) {
+        if (updateStatus) updateStatus.textContent = `Updated v${data.localVer} → v${data.remoteVer}! Refreshing…`;
+        setTimeout(() => location.replace(location.pathname + '?u=' + Date.now()), 700);
+      } else if (data.ok) {
+        if (updateStatus) updateStatus.textContent = `Up to date (v${data.localVer})`;
+        btnUpdate.disabled = false;
+      } else {
+        if (updateStatus) updateStatus.textContent = `Error: ${data.error || 'Failed'}`;
+        btnUpdate.disabled = false;
+      }
+    } catch (e) {
+      if (updateStatus) updateStatus.textContent = 'Update failed (check server)';
+      btnUpdate.disabled = false;
+    }
+  });
+
   document.querySelectorAll('.settings-tab').forEach(tabBtn => {
     tabBtn.addEventListener('click', () => {
       const cat = tabBtn.dataset.tab || 'all';

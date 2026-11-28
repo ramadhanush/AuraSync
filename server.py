@@ -448,6 +448,17 @@ class LyricVisionHandler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if parsed.path == "/api/update":
+            result = check_for_updates(allow_exec=False)
+            body = json.dumps(result).encode("utf-8")
+            self.send_response(200 if result.get("ok") else 500)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         self.send_response(404)
         self.end_headers()
 
@@ -483,9 +494,9 @@ class LyricVisionHandler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
 
-def check_for_updates():
+def check_for_updates(allow_exec=True):
     if not UPDATE_REPO:
-        return
+        return {"ok": False, "error": "No UPDATE_REPO configured"}
     base_raw = f"https://raw.githubusercontent.com/{UPDATE_REPO}/{UPDATE_BRANCH}/"
     local_ver_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.json")
     local_ver = 0
@@ -496,12 +507,12 @@ def check_for_updates():
         pass
 
     try:
-        req = urllib.request.Request(base_raw + "version.json", headers={"Cache-Control": "no-cache"})
-        with urllib.request.urlopen(req, timeout=3) as resp:
+        req = urllib.request.Request(base_raw + f"version.json?t={int(time.time())}", headers={"Cache-Control": "no-cache"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
             remote_meta = json.loads(resp.read().decode("utf-8"))
         remote_ver = int(remote_meta.get("version", 0))
         if remote_ver <= local_ver:
-            return
+            return {"ok": True, "updated": False, "localVer": local_ver, "remoteVer": remote_ver}
 
         print(f"[Updater] Updating LyricVision v{local_ver} -> v{remote_ver}...")
         files = remote_meta.get("files", [])
@@ -511,8 +522,8 @@ def check_for_updates():
             # Allow only simple filenames in this folder
             if "/" in fname or "\\" in fname or ".." in fname:
                 continue
-            f_req = urllib.request.Request(base_raw + fname, headers={"Cache-Control": "no-cache"})
-            with urllib.request.urlopen(f_req, timeout=5) as f_resp:
+            f_req = urllib.request.Request(base_raw + f"{fname}?t={int(time.time())}", headers={"Cache-Control": "no-cache"})
+            with urllib.request.urlopen(f_req, timeout=8) as f_resp:
                 content = f_resp.read()
             target = os.path.join(base_dir, fname)
             tmp = target + ".tmp"
@@ -526,10 +537,12 @@ def check_for_updates():
             json.dump(remote_meta, f, indent=2)
         print(f"[Updater] Updated to v{remote_ver}!")
 
-        if server_updated:
+        if server_updated and allow_exec:
             os.execv(sys.executable, [sys.executable] + sys.argv)
+        return {"ok": True, "updated": True, "localVer": local_ver, "remoteVer": remote_ver, "restartNeeded": server_updated}
     except Exception as e:
         print(f"[Updater] Skipped ({e})")
+        return {"ok": False, "error": str(e), "localVer": local_ver}
 
 
 if __name__ == "__main__":
