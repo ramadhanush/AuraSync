@@ -517,13 +517,18 @@ function showHud() {
 /* ═══ Setup screen ═════════════════════════════════════ */
 function initSetup() {
   const cfg = window.LYRICVISION_CONFIG || {};
-  const savedCid = (cfg.CLIENT_ID || '').trim() || localStorage.getItem('lv_cid') || '';
+  const defaultCid = (cfg.CLIENT_ID || '').trim();
+  const savedCid = localStorage.getItem('lv_cid') || defaultCid || '';
   if (savedCid) D.cidInput.value = savedCid;
 
-  // If pre-configured in config.js, hide the Client ID box for 1-click friend setup
-  const stepCid = document.getElementById('step-cid');
-  if (cfg.CLIENT_ID && cfg.CLIENT_ID.trim() && stepCid) {
-    stepCid.style.display = 'none';
+  const btnResetCid = document.getElementById('btn-reset-cid');
+  if (btnResetCid) {
+    btnResetCid.style.display = defaultCid ? '' : 'none';
+    btnResetCid.addEventListener('click', () => {
+      localStorage.removeItem('lv_cid');
+      D.cidInput.value = defaultCid;
+      D.setupError.classList.add('hidden');
+    });
   }
 
   const shouldAutoLaunch = cfg.AUTO_LAUNCH !== false && !sessionStorage.getItem('lv_manual_back');

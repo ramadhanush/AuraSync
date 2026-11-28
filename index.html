@@ -25,8 +25,11 @@
         <div class="step-num">1</div>
         <div class="step-body">
           <h3>Spotify Client ID</h3>
-          <p>Get it from <a href="https://developer.spotify.com/dashboard" target="_blank">developer.spotify.com</a> → Create App → Redirect URI: <code>http://127.0.0.1:8888/</code></p>
-          <input id="client-id-input" type="text" placeholder="Paste Client ID…" autocomplete="off"/>
+          <p>Use the default or paste your own from <a href="https://developer.spotify.com/dashboard" target="_blank">developer.spotify.com</a> → Create App → Redirect URI: <code>http://127.0.0.1:8888/</code></p>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input id="client-id-input" type="text" placeholder="Paste your Spotify Client ID…" autocomplete="off" style="flex:1;"/>
+            <button id="btn-reset-cid" type="button" class="btn-secondary" style="padding:8px 12px;font-size:0.78rem;white-space:nowrap;">Use Default</button>
+          </div>
         </div>
       </div>
 
