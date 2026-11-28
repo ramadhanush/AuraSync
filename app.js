@@ -719,6 +719,69 @@ function initSettings() {
     }
   });
 
+  const btnRandomize = document.getElementById('btn-randomize-look');
+  const btnResetAuto = document.getElementById('btn-reset-auto');
+  const randStatus   = document.getElementById('randomize-status');
+  const pickRandOpt = (sel, exclude = ['auto', 'off']) => {
+    if (!sel) return null;
+    const opts = Array.from(sel.options).map(o => o.value).filter(v => !exclude.includes(v));
+    if (!opts.length) return null;
+    if (opts.length > 1 && opts.includes(sel.value)) {
+      const others = opts.filter(v => v !== sel.value);
+      return others[Math.floor(Math.random() * others.length)];
+    }
+    return opts[Math.floor(Math.random() * opts.length)];
+  };
+
+  btnRandomize?.addEventListener('click', () => {
+    const theme = pickRandOpt(D.themeSelect);
+    const style = pickRandOpt(D.styleSelect);
+    const scene = pickRandOpt(D.scene3DSelect);
+    const grad  = pickRandOpt(D.gradientSelect);
+    const react = pickRandOpt(D.reactorSelect);
+    const nl    = pickRandOpt(D.noLyricsSelect);
+    const font  = pickRandOpt(D.fontFamilySelect);
+
+    if (theme) { S.settings.theme = theme; D.themeSelect.value = theme; }
+    if (style) { S.settings.lyricStyle = style; D.styleSelect.value = style; }
+    if (scene) { S.settings.scene3D = scene; D.scene3DSelect.value = scene; }
+    if (grad)  { S.settings.colorGradient = grad; D.gradientSelect.value = grad; }
+    if (react) { S.settings.reactor = react; D.reactorSelect.value = react; }
+    if (nl)    { S.settings.noLyricsStyle = nl; D.noLyricsSelect.value = nl; }
+    if (font)  { S.settings.fontFamily = font; D.fontFamilySelect.value = font; }
+
+    S.settings.bgEnabled = true;
+    if (D.bgToggle) D.bgToggle.checked = true;
+    applySettings(true);
+    saveSettings();
+
+    const themeLabel = D.themeSelect?.selectedOptions?.[0]?.textContent || theme;
+    const sceneLabel = D.scene3DSelect?.selectedOptions?.[0]?.textContent || scene;
+    if (randStatus) randStatus.textContent = `${themeLabel} · ${sceneLabel}`;
+  });
+
+  btnResetAuto?.addEventListener('click', () => {
+    S.settings.theme = 'auto';
+    S.settings.lyricStyle = 'auto';
+    S.settings.scene3D = 'auto';
+    S.settings.colorGradient = 'auto';
+    S.settings.reactor = 'auto';
+    S.settings.noLyricsStyle = 'auto';
+    S.settings.fontFamily = 'auto';
+    S.settings.fontColor = 'auto';
+    if (D.themeSelect) D.themeSelect.value = 'auto';
+    if (D.styleSelect) D.styleSelect.value = 'auto';
+    if (D.scene3DSelect) D.scene3DSelect.value = 'auto';
+    if (D.gradientSelect) D.gradientSelect.value = 'auto';
+    if (D.reactorSelect) D.reactorSelect.value = 'auto';
+    if (D.noLyricsSelect) D.noLyricsSelect.value = 'auto';
+    if (D.fontFamilySelect) D.fontFamilySelect.value = 'auto';
+    if (D.fontColorSelect) D.fontColorSelect.value = 'auto';
+    applySettings(true);
+    saveSettings();
+    if (randStatus) randStatus.textContent = 'Auto (Song-Matched)';
+  });
+
   document.querySelectorAll('.settings-tab').forEach(tabBtn => {
     tabBtn.addEventListener('click', () => {
       const cat = tabBtn.dataset.tab || 'all';
