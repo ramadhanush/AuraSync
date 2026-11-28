@@ -18,6 +18,7 @@ const Spotify = (() => {
   let _accessToken  = '';
   let _tokenExpiry  = 0;
   let _refreshToken = '';
+  let _rateLimitUntil = 0;
 
   /* ── PKCE ─────────────────────────────────────────── */
   function _rand(len) { const a = new Uint8Array(len); crypto.getRandomValues(a); return a; }
@@ -108,6 +109,9 @@ const Spotify = (() => {
 
   /* ── API helpers ──────────────────────────────────── */
   async function _api(path, extraHeaders={}, attempt=0, method='GET') {
+    if (Date.now() < _rateLimitUntil) {
+      return { error: 429, retryAfter: Math.ceil((_rateLimitUntil - Date.now()) / 1000), message: 'Rate limited — waiting to retry' };
+    }
     const token = await _token();
     if (!token) return null;
     const res = await fetch('https://api.spotify.com/v1' + path, {
@@ -118,7 +122,13 @@ const Spotify = (() => {
     if (res.status===204 || res.status===202) return { ok: true };
     if (!res.ok) {
       const errJson = await res.json().catch(()=>null);
-      return { error: res.status, message: errJson?.error?.message || '' };
+      let retryAfter = 0;
+      if (res.status === 429) {
+        const ra = parseInt(res.headers.get('Retry-After') || '', 10);
+        retryAfter = Number.isFinite(ra) && ra > 0 ? ra : 60;
+        _rateLimitUntil = Date.now() + retryAfter * 1000;
+      }
+      return { error: res.status, retryAfter, message: errJson?.error?.message || '' };
     }
     return res.json().catch(()=>({ ok: true }));
   }
@@ -126,15 +136,11 @@ const Spotify = (() => {
   /* Current playback with RTT-adjusted progress */
   async function getCurrentlyPlaying() {
     const t0  = performance.now();
-    let data = await _api('/me/player?additional_types=track,episode');
-    if (data && !data.error && !data.item) {
-      const cp = await _api('/me/player/currently-playing?additional_types=track,episode');
-      if (cp && (cp.item || cp.error)) data = cp;
-    }
+    const data = await _api('/me/player?additional_types=track,episode');
     const rtt = performance.now() - t0;
     if (!data) return { authError: true };
     if (data.error === 401 || data.error === 403) return { authError: true, status: data.error, message: data.message };
-    if (data.error) return { apiError: true, status: data.error, message: data.message };
+    if (data.error) return { apiError: true, status: data.error, retryAfter: data.retryAfter, message: data.message };
     if (data.ok && !data.item) return { idle: true };
     if (!data.item) return { idle: true };
     const adj = data.is_playing ? Math.round(rtt / 2) : 0;

@@ -375,11 +375,12 @@ async function poll() {
 
     if (track.apiError) {
       const p = D.idleState.querySelector('p');
-      if (p) p.textContent = `Spotify API Error (${track.status}): ${track.message || 'Rate limited or unavailable'}`;
+      const waitMsg = track.retryAfter ? ` — retrying in ${track.retryAfter}s` : '';
+      if (p) p.textContent = `Spotify API Error (${track.status}): ${track.message || 'Rate limited or unavailable'}${waitMsg}`;
       D.idleState.classList.add('active');
       D.noLyrics.classList.remove('active');
       Visualizer.setNoLyricsMode(false);
-      D.srcBadge.textContent = `⚠ Spotify ${track.status}`;
+      D.srcBadge.textContent = track.retryAfter ? `⚠ 429 (${track.retryAfter}s)` : `⚠ Spotify ${track.status}`;
       S.track = null;
       return;
     }
@@ -598,7 +599,7 @@ async function launch() {
 
   // Poll immediately then every 1.2 seconds
   poll();
-  S.pollTimer = setInterval(poll, 1200);
+  S.pollTimer = setInterval(poll, 3500);
 
   // HUD events
   D.viz.addEventListener('mousemove', showHud);
