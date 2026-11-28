@@ -116,7 +116,10 @@ const Spotify = (() => {
     });
     if (res.status===401 && attempt===0) { await _refresh(); return _api(path, extraHeaders, 1, method); }
     if (res.status===204 || res.status===202) return { ok: true };
-    if (!res.ok) return { error: res.status };
+    if (!res.ok) {
+      const errJson = await res.json().catch(()=>null);
+      return { error: res.status, message: errJson?.error?.message || '' };
+    }
     return res.json().catch(()=>({ ok: true }));
   }
 
@@ -126,11 +129,12 @@ const Spotify = (() => {
     let data = await _api('/me/player?additional_types=track,episode');
     if (data && !data.error && !data.item) {
       const cp = await _api('/me/player/currently-playing?additional_types=track,episode');
-      if (cp && cp.item) data = cp;
+      if (cp && (cp.item || cp.error)) data = cp;
     }
     const rtt = performance.now() - t0;
     if (!data) return { authError: true };
-    if (data.error === 401 || data.error === 403) return { authError: true, status: data.error };
+    if (data.error === 401 || data.error === 403) return { authError: true, status: data.error, message: data.message };
+    if (data.error) return { apiError: true, status: data.error, message: data.message };
     if (data.ok && !data.item) return { idle: true };
     if (!data.item) return { idle: true };
     const adj = data.is_playing ? Math.round(rtt / 2) : 0;

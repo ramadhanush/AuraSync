@@ -360,11 +360,26 @@ async function poll() {
 
     if (!track || track.authError) {
       const p = D.idleState.querySelector('p');
-      if (p) p.textContent = 'Spotify session expired — click ← to reconnect';
+      if (p) {
+        p.textContent = track?.status === 403
+          ? `Spotify 403 Forbidden: ${track.message || 'Check Premium / Users & Access in Developer Dashboard'}`
+          : 'Spotify session expired — click ← to reconnect';
+      }
       D.idleState.classList.add('active');
       D.noLyrics.classList.remove('active');
       Visualizer.setNoLyricsMode(false);
-      D.srcBadge.textContent = '⚠ Reconnect Spotify';
+      D.srcBadge.textContent = track?.status === 403 ? '⚠ Spotify 403' : '⚠ Reconnect Spotify';
+      S.track = null;
+      return;
+    }
+
+    if (track.apiError) {
+      const p = D.idleState.querySelector('p');
+      if (p) p.textContent = `Spotify API Error (${track.status}): ${track.message || 'Rate limited or unavailable'}`;
+      D.idleState.classList.add('active');
+      D.noLyrics.classList.remove('active');
+      Visualizer.setNoLyricsMode(false);
+      D.srcBadge.textContent = `⚠ Spotify ${track.status}`;
       S.track = null;
       return;
     }
