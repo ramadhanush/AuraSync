@@ -512,9 +512,7 @@ function showHud() {
     if (!S.settings.keepControlsOpen) {
       D.playerDock?.classList.add('collapsed');
       D.syncWrap?.classList.add('collapsed');
-      if (localStorage.getItem('lv_settings_locked') !== '1') {
-        D.settingsPanel?.classList.add('hidden');
-      }
+      D.settingsPanel?.classList.add('hidden');
       D.queuePanel?.classList.add('hidden');
     }
   }, 3000);
@@ -623,10 +621,11 @@ function initSettings() {
   let settingsLocked = localStorage.getItem('lv_settings_locked') === '1';
   const btnLock = document.getElementById('btn-lock-settings');
   const syncLockUI = () => {
+    D.settingsPanel?.classList.toggle('pos-locked', settingsLocked);
     if (!btnLock) return;
     btnLock.classList.toggle('locked', settingsLocked);
     btnLock.textContent = settingsLocked ? '🔒' : '🔓';
-    btnLock.title = settingsLocked ? 'Settings Locked Open (click to unlock)' : 'Lock Settings Open (stay pinned)';
+    btnLock.title = settingsLocked ? 'Position Locked (click to allow dragging)' : 'Lock Settings Position (prevent dragging)';
   };
   syncLockUI();
   btnLock?.addEventListener('click', (e) => {
@@ -653,7 +652,7 @@ function initSettings() {
   if (header) {
     let dragging = false, offX = 0, offY = 0;
     header.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('button')) return;
+      if (settingsLocked || e.target.closest('button')) return;
       dragging = true;
       const rect = D.settingsPanel.getBoundingClientRect();
       offX = e.clientX - rect.left;
@@ -689,9 +688,8 @@ function initSettings() {
   });
   D.btnCloseSet.addEventListener('click', ()=>D.settingsPanel.classList.add('hidden'));
 
-  // Click anywhere outside Settings to close (unless locked)
+  // Always close Settings when clicking anywhere outside it
   document.addEventListener('pointerdown', (e) => {
-    if (settingsLocked) return;
     if (D.settingsPanel.classList.contains('hidden')) return;
     if (D.settingsPanel.contains(e.target) || D.btnSettings.contains(e.target)) return;
     D.settingsPanel.classList.add('hidden');

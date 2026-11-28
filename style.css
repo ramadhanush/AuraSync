@@ -450,6 +450,8 @@ body.np-hidden #hud-left { display:none !important; }
   cursor:grab; user-select:none; touch-action:none;
 }
 .settings-header:active { cursor:grabbing; }
+#settings-panel.pos-locked .settings-header { cursor:default; }
+#settings-panel.pos-locked .settings-header:active { cursor:default; }
 .settings-title-wrap { display:flex; align-items:baseline; gap:8px; }
 #settings-panel h3 {
   font-size:.92rem; font-weight:700; color:#fff;
