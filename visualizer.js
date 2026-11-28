@@ -745,11 +745,11 @@ const FxEngine = (() => {
       chill:     ['moonlight_meadow_3d', 'sunset_horizon_3d'],
       jazz:      ['moonlight_meadow_3d', 'rain_storm_3d'],
       romantic:  ['moonlight_meadow_3d', 'sunset_horizon_3d'],
-      dreamy:    ['cosmic_galaxy_3d', 'moonlight_meadow_3d'],
-      rock:      ['cosmic_galaxy_3d', 'wireframe_terrain'],
+      dreamy:    ['particle_love_3d', 'cosmic_galaxy_3d', 'moonlight_meadow_3d'],
+      rock:      ['particle_love_3d', 'cosmic_galaxy_3d', 'wireframe_terrain'],
       happy:     ['sunset_horizon_3d', 'cosmic_galaxy_3d'],
       ig_story:  ['sunset_horizon_3d', 'moonlight_meadow_3d'],
-      energetic: ['star_tunnel', 'aurora_ribbons_3d'],
+      energetic: ['particle_love_3d', 'star_tunnel', 'aurora_ribbons_3d'],
       rap:       ['wireframe_terrain', 'kinetic_polyhedron']
     };
     const pool = vibeMap[_curVibeName] || ['moonlight_meadow_3d', 'cosmic_galaxy_3d', 'sunset_horizon_3d', 'rain_storm_3d'];
@@ -3460,8 +3460,10 @@ const ThreeEngine = (() => {
   // Plain Sight 3D Matrix pools
   const _psTiles = [], _psCharTex = {};
   let _psDirLight, _psActive = false, _psLastLineIdx = -99, _psWordMap = new Map();
-  const PS_COLS = 14, PS_ROWS = 9;
+  const PS_COLS = 20, PS_ROWS = 11;
   const PS_FILLER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  // Particle Love 3D Curl-Noise Sculpture pools
+  let _plMat, _plPoints;
 
   function _hexToInt(hex) {
     if (!hex || typeof hex !== 'string') return 0x38bdf8;
@@ -4173,47 +4175,143 @@ const ThreeEngine = (() => {
     return tex;
   }
 
+  function _buildParticleLoveGroup() {
+    const g = new THREE.Group();
+    const count = 12000;
+    const pos = new Float32Array(count * 3);
+    const seed = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      // Initial torus-knot / spherical attractor distribution
+      const u = (i / count) * Math.PI * 2;
+      const v = (i % 97) / 97 * Math.PI * 2;
+      const R = 3.2 + (Math.random() - 0.5) * 1.6;
+      const r = 1.1 + (Math.random() - 0.5) * 0.9;
+      pos[i * 3]     = (R + r * Math.cos(v)) * Math.cos(u * 3);
+      pos[i * 3 + 1] = r * Math.sin(v) + Math.sin(u * 2) * 1.4;
+      pos[i * 3 + 2] = (R + r * Math.cos(v)) * Math.sin(u * 3);
+      seed[i * 3]     = Math.random();
+      seed[i * 3 + 1] = Math.random();
+      seed[i * 3 + 2] = Math.random();
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 3));
+
+    _plMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime:  { value: 0 },
+        uSub:   { value: 0 },
+        uKick:  { value: 0 },
+        uSnare: { value: 0 },
+        uCol1:  { value: new THREE.Color(0x38bdf8) },
+        uCol2:  { value: new THREE.Color(0xa855f7) },
+        uCol3:  { value: new THREE.Color(0xf472b6) },
+        uAlpha: { value: 0.85 }
+      },
+      vertexShader: `
+        attribute vec3 aSeed;
+        uniform float uTime;
+        uniform float uSub;
+        uniform float uKick;
+        uniform float uSnare;
+        varying float vMix;
+        varying float vSpark;
+
+        // Compact 3D curl-like divergence-free flow field
+        vec3 curlFlow(vec3 p, float t) {
+          float s = 0.42;
+          float n1 = sin(p.y * s + t * 0.7) * cos(p.z * s - t * 0.5);
+          float n2 = sin(p.z * s + t * 0.6) * cos(p.x * s + t * 0.8);
+          float n3 = sin(p.x * s - t * 0.75) * cos(p.y * s + t * 0.45);
+          return vec3(n1 - n3, n2 - n1, n3 - n2);
+        }
+
+        void main() {
+          float t = uTime * (0.45 + uSnare * 0.25);
+          vec3 p = position;
+          // Multi-step curl advection for organic smoke/silk ribbon trails
+          vec3 f1 = curlFlow(p * 0.85 + aSeed * 1.4, t);
+          vec3 f2 = curlFlow((p + f1) * 0.65, t * 1.3);
+          p += (f1 * (1.35 + uSub * 1.1) + f2 * (0.85 + uKick * 0.95));
+          p *= (1.0 + uKick * 0.14);
+
+          vMix = fract(aSeed.x + length(f1) * 0.35);
+          vSpark = 0.5 + 0.5 * sin(uTime * 2.5 + aSeed.y * 12.0);
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_PointSize = clamp((14.0 + aSeed.z * 16.0 + uKick * 8.0) / max(1.0, -mv.z), 1.5, 9.0);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uCol1;
+        uniform vec3 uCol2;
+        uniform vec3 uCol3;
+        uniform float uAlpha;
+        varying float vMix;
+        varying float vSpark;
+        void main() {
+          vec2 d = gl_PointCoord - 0.5;
+          float r = length(d);
+          if (r > 0.5) discard;
+          float soft = pow(1.0 - r * 2.0, 2.2);
+          vec3 col = vMix < 0.5
+            ? mix(uCol1, uCol2, vMix * 2.0)
+            : mix(uCol2, uCol3, (vMix - 0.5) * 2.0);
+          col = mix(col, vec3(1.0), soft * 0.35 * vSpark);
+          gl_FragColor = vec4(col, soft * uAlpha * (0.45 + vSpark * 0.55));
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+
+    _plPoints = new THREE.Points(geo, _plMat);
+    _plPoints.position.set(0, 0, -2.5);
+    g.add(_plPoints);
+    return g;
+  }
+
   function _buildPlainSightGroup() {
     const g = new THREE.Group();
-    g.rotation.z = 0.085; // subtle architectural counter-clockwise tilt like Plain Sight
+    g.rotation.z = 0.085; // subtle architectural counter-clockwise tilt
 
     const base = new THREE.Mesh(
-      new THREE.PlaneGeometry(34, 24),
-      new THREE.MeshStandardMaterial({ color: 0x0d0f17, roughness: 0.92, metalness: 0.05 })
+      new THREE.PlaneGeometry(46, 30),
+      new THREE.MeshStandardMaterial({ color: 0x24211e, roughness: 0.95, metalness: 0.04 })
     );
     base.rotation.x = -Math.PI / 2;
     base.position.y = -0.01;
     base.receiveShadow = true;
     g.add(base);
 
-    _psDirLight = new THREE.DirectionalLight(0xffffff, 2.4);
-    _psDirLight.position.set(-9, 14, 7);
+    _psDirLight = new THREE.DirectionalLight(0xfff7ed, 2.5);
+    _psDirLight.position.set(-10, 16, 8);
     _psDirLight.castShadow = true;
     _psDirLight.shadow.mapSize.width = 1024;
     _psDirLight.shadow.mapSize.height = 1024;
     _psDirLight.shadow.camera.near = 2;
-    _psDirLight.shadow.camera.far = 36;
-    _psDirLight.shadow.camera.left = -10;
-    _psDirLight.shadow.camera.right = 10;
-    _psDirLight.shadow.camera.top = 8;
-    _psDirLight.shadow.camera.bottom = -8;
+    _psDirLight.shadow.camera.far = 42;
+    _psDirLight.shadow.camera.left = -13;
+    _psDirLight.shadow.camera.right = 13;
+    _psDirLight.shadow.camera.top = 10;
+    _psDirLight.shadow.camera.bottom = -10;
     g.add(_psDirLight);
 
-    const boxGeo = new THREE.BoxGeometry(0.88, 1.0, 0.88);
-    const sideMatBase = new THREE.MeshStandardMaterial({ color: 0x202330, roughness: 0.8, metalness: 0.08 });
+    const boxGeo = new THREE.BoxGeometry(0.90, 1.0, 0.90);
+    const sideMatBase = new THREE.MeshStandardMaterial({ color: 0xb8b0a4, roughness: 0.82, metalness: 0.04 });
     for (let r = 0; r < PS_ROWS; r++) {
       for (let c = 0; c < PS_COLS; c++) {
-        const ch = PS_FILLER[(r * 7 + c * 11) % PS_FILLER.length];
+        const ch = PS_FILLER[(r * 7 + c * 11 + r * c * 3) % PS_FILLER.length];
         const topMat = new THREE.MeshStandardMaterial({
           map: _getCharTex(ch),
-          color: 0x3b4054,
-          roughness: 0.72,
-          metalness: 0.06
+          color: 0xe4ddd3, // warm bone-stone architectural matrix like Plain Sight
+          roughness: 0.78,
+          metalness: 0.04
         });
         const sideMat = sideMatBase.clone();
-        // BoxGeometry face order: +x, -x, +y (top), -y, +z, -z
         const mesh = new THREE.Mesh(boxGeo, [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
-        mesh.position.set((c - (PS_COLS - 1) * 0.5) * 0.96, 0.08, (r - (PS_ROWS - 1) * 0.5) * 0.96);
+        mesh.position.set((c - (PS_COLS - 1) * 0.5) * 0.95, 0.08, (r - (PS_ROWS - 1) * 0.5) * 0.95);
         mesh.scale.y = 0.16;
         mesh.castShadow = true;
         mesh.receiveShadow = true;
@@ -4223,7 +4321,6 @@ const ThreeEngine = (() => {
           r, c,
           fillerCh: ch,
           curH: 0.16,
-          targetH: 0.16,
           wordIdx: -1
         });
       }
@@ -4237,9 +4334,9 @@ const ThreeEngine = (() => {
     if (lineIdx !== _psLastLineIdx) {
       _psLastLineIdx = lineIdx;
       _psWordMap.clear();
-      // Reset all tiles to neutral filler letters
+      // Reset all tiles to varied uppercase filler letters (coprime hash, never repeats W-J-W-J)
       _psTiles.forEach((tile, idx) => {
-        const ch = PS_FILLER[(idx * 13 + Math.max(0, lineIdx) * 7) % PS_FILLER.length];
+        const ch = PS_FILLER[(tile.r * 7 + tile.c * 11 + idx * 17 + Math.max(0, lineIdx) * 5) % PS_FILLER.length];
         tile.wordIdx = -1;
         tile.topMat.map = _getCharTex(ch);
         tile.topMat.needsUpdate = true;
@@ -4332,6 +4429,7 @@ const ThreeEngine = (() => {
       _groups.star_tunnel         = _buildTunnelGroup();
       _groups.aurora_ribbons_3d   = _buildMonolithGroup();
       _groups.plain_sight_3d      = _buildPlainSightGroup();
+      _groups.particle_love_3d    = _buildParticleLoveGroup();
 
       Object.values(_groups).forEach(gr => { gr.visible = false; scene.add(gr); });
 
@@ -4542,12 +4640,12 @@ const ThreeEngine = (() => {
       _ribbon1.material.color.setHex(c1);
       _ribbon2.material.color.setHex(c2);
     } else if (mode === 'plain_sight_3d') {
-      camera.position.set(0.6, 10.6, 8.8);
+      camera.position.set(0.5, 9.6, 8.2);
       camera.lookAt(0, 0.2, 0.2);
       camera.rotation.z = 0;
       const activeW = _psWordMap.get('active') ?? -1;
-      const colNeutralTop = new THREE.Color(0x40465c);
-      const colNeutralSide = new THREE.Color(0x1f2330);
+      const colNeutralTop = new THREE.Color(0xe4ddd3);
+      const colNeutralSide = new THREE.Color(0xb8b0a4);
       const colActive = new THREE.Color(c1);
       const colSung1 = new THREE.Color(c2);
       const colSung2 = new THREE.Color(c3);
@@ -4559,14 +4657,14 @@ const ThreeEngine = (() => {
         let tgtSide = colNeutralSide;
         if (tile.wordIdx >= 0) {
           if (tile.wordIdx === activeW) {
-            tgtH = 1.95 + kick * 0.48;
+            tgtH = 2.05 + kick * 0.45;
             tgtTop = colActive;
-            tgtSide = colActive.clone().multiplyScalar(0.55);
+            tgtSide = colActive.clone().multiplyScalar(0.58);
           } else if (tile.wordIdx < activeW) {
-            tgtH = 1.28;
+            tgtH = 1.32;
             const wc = (tile.wordIdx % 2 === 0) ? colSung1 : colSung2;
             tgtTop = wc;
-            tgtSide = wc.clone().multiplyScalar(0.52);
+            tgtSide = wc.clone().multiplyScalar(0.55);
           }
         }
         tile.curH += (tgtH - tile.curH) * 0.14;
@@ -4575,6 +4673,19 @@ const ThreeEngine = (() => {
         tile.topMat.color.lerp(tgtTop, 0.14);
         tile.sideMat.color.lerp(tgtSide, 0.14);
       }
+    } else if (mode === 'particle_love_3d') {
+      camera.position.set(Math.sin(t * 0.22) * 1.4, Math.cos(t * 0.16) * 0.8, 9.2);
+      camera.lookAt(0, 0, -2.5);
+      camera.rotation.z = 0;
+      _plPoints.rotation.y = t * 0.12;
+      _plMat.uniforms.uTime.value = t;
+      _plMat.uniforms.uSub.value = sub;
+      _plMat.uniforms.uKick.value = kick;
+      _plMat.uniforms.uSnare.value = snare;
+      _plMat.uniforms.uCol1.value.setHex(c1);
+      _plMat.uniforms.uCol2.value.setHex(c2);
+      _plMat.uniforms.uCol3.value.setHex(c3);
+      _plMat.uniforms.uAlpha.value = noLyrics ? 0.92 : 0.65;
     }
 
     renderer.render(scene, camera);
@@ -4699,24 +4810,29 @@ const Visualizer = {
   evolveSection(energy) {
     const v = VIBES[this._curVibeName] || VIBES.dreamy;
     const seed = this._curSeed || 12345;
-    let choreo = this.wordUniverse?.choreo || v.choreos[0];
+    const hasExplicitChoreo = this._curChoreoOverride && this._curChoreoOverride !== 'auto' && CHOREO_LABELS[this._curChoreoOverride];
+    let choreo = hasExplicitChoreo ? this._curChoreoOverride : (this.wordUniverse?.choreo || v.choreos[0]);
     let bgAnim = v.anim;
     let fxMode = v.fx;
 
     if (energy === 'calm') {
-      const calmPool = ['constellation', 'horizon_glide', 'bloom_float', 'rain_drop'];
-      choreo = calmPool[seed % calmPool.length];
+      if (!hasExplicitChoreo) {
+        const calmPool = ['constellation', 'horizon_glide', 'bloom_float', 'rain_drop'];
+        choreo = calmPool[seed % calmPool.length];
+      }
       bgAnim = (v.anim === 'fire' || v.anim === 'lightning') ? 'stars' : v.anim;
       fxMode = (v.fx === 'explosion' || v.fx === 'spark') ? 'stardust' : v.fx;
     } else if (energy === 'intense') {
-      const intensePool = (this._curVibeName === 'rap' || this._curVibeName === 'energetic')
-        ? ['kinetic_slam', 'orbital_vortex', 'typewriter_glitch']
-        : ['orbital_vortex', 'spotlight_stage', 'wave_ribbon'];
-      choreo = intensePool[seed % intensePool.length];
+      if (!hasExplicitChoreo) {
+        const intensePool = (this._curVibeName === 'rap' || this._curVibeName === 'energetic')
+          ? ['kinetic_slam', 'orbital_vortex', 'typewriter_glitch']
+          : ['orbital_vortex', 'spotlight_stage', 'wave_ribbon'];
+        choreo = intensePool[seed % intensePool.length];
+      }
       bgAnim = (this._curVibeName === 'rap') ? 'fire' : (v.anim === 'rain' ? 'waves' : 'lightning');
       fxMode = (this._curVibeName === 'rap') ? 'explosion' : 'spark';
     } else {
-      choreo = v.choreos[seed % v.choreos.length];
+      if (!hasExplicitChoreo) choreo = v.choreos[seed % v.choreos.length];
       bgAnim = v.anim;
       fxMode = v.fx;
     }
@@ -4729,7 +4845,7 @@ const Visualizer = {
         motion: v.motion,
         choreo,
         seed,
-        autoEvolve: !this._curChoreoOverride || this._curChoreoOverride === 'auto'
+        autoEvolve: !hasExplicitChoreo
       });
     }
     return `${v.label} · ${CHOREO_LABELS[choreo] || choreo}`;
