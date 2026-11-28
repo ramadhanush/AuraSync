@@ -971,6 +971,8 @@ function initNav() {
 
   async function togglePcAudio(sourceType = 'system') {
     if (Visualizer.isPcAudioActive?.()) {
+      clearInterval(S.shazamTimer);
+      S.shazamTimer = null;
       Visualizer.stopPcAudio();
       Visualizer.setNoLyricsMode(false);
       if (D.btnPcHud) D.btnPcHud.style.opacity = '';
@@ -979,6 +981,8 @@ function initNav() {
     }
     try {
       await Visualizer.startPcAudio(sourceType, () => {
+        clearInterval(S.shazamTimer);
+        S.shazamTimer = null;
         Visualizer.setNoLyricsMode(false);
         if (D.btnPcHud) D.btnPcHud.style.opacity = '';
         poll();
@@ -990,11 +994,74 @@ function initNav() {
       D.noLyrics.classList.remove('active');
       if (D.albumArt) D.albumArt.src = '';
       if (D.trackName) D.trackName.textContent = sourceType === 'mic' ? '🎙️ Live Mic / Line-In' : '🎧 Live PC Audio';
-      if (D.artistName) D.artistName.textContent = 'Backup Audio-Reactive Mode';
-      if (D.srcBadge) D.srcBadge.textContent = '🎧 PC Audio Live';
+      if (D.artistName) D.artistName.textContent = 'Listening to identify song…';
+      if (D.srcBadge) D.srcBadge.textContent = '🎧 Identifying…';
       if (D.btnPcHud) D.btnPcHud.style.opacity = '1';
       Visualizer.setNoLyricsMode(true, S.settings.theme === 'auto' ? 'dreamy' : S.settings.theme);
       applySettings();
+
+      let _shazamBusy = false;
+      const recognizeNow = async () => {
+        if (!Visualizer.isPcAudioActive?.() || _shazamBusy) return;
+        _shazamBusy = true;
+        try {
+          const clipMs = 4200;
+          const tStart = Date.now();
+          const rec = await Visualizer.recordPcAudioWav(clipMs);
+          if (!Visualizer.isPcAudioActive?.()) return;
+          if (rec.silent || !rec.blob) return;
+
+          const res = await fetch('/api/recognize', {
+            method: 'POST',
+            headers: { 'Content-Type': 'audio/wav' },
+            body: rec.blob
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => null);
+            if (err?.error && D.srcBadge) D.srcBadge.textContent = '⚠ ' + err.error.slice(0, 32);
+            return;
+          }
+          const data = await res.json();
+          if (!Visualizer.isPcAudioActive?.()) return;
+          if (!data.matched || !data.trackName) {
+            if (!S.track && D.artistName) D.artistName.textContent = 'Listening (no song match yet)…';
+            return;
+          }
+
+          const elapsedSinceStartMs = Date.now() - tStart;
+          const livePosMs = Math.max(0, Math.round((data.offsetSec || 0) * 1000 + elapsedSinceStartMs));
+          const isNew = !S.track || S.track.trackId !== data.trackId;
+          if (isNew) {
+            const shazamTrack = {
+              isPlaying: true,
+              progressMs: livePosMs,
+              durationMs: 300000,
+              volumePercent: 80,
+              trackId: data.trackId,
+              trackName: data.trackName,
+              artistId: '',
+              artistName: data.artistName || '',
+              albumName: data.albumName || '',
+              albumArtUrl: data.albumArtUrl || '',
+              albumArtSmall: data.albumArtUrl || '',
+              serverMs: Date.now(),
+              isPcAudio: true
+            };
+            await onTrackChange(shazamTrack);
+          } else if (S.track) {
+            const est = estimatedMs();
+            if (Math.abs(est - livePosMs) > 1400) {
+              S.progressMs = livePosMs;
+              S.serverMs = Date.now();
+            }
+          }
+        } catch (_) {}
+        finally { _shazamBusy = false; }
+      };
+
+      recognizeNow();
+      clearInterval(S.shazamTimer);
+      S.shazamTimer = setInterval(recognizeNow, 13000);
     } catch (e) {
       const p = D.idleState?.querySelector('p');
       if (p) p.textContent = e?.message || 'Could not capture PC audio';

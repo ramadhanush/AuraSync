@@ -767,6 +767,83 @@ const FxEngine = (() => {
     }
     return true;
   }
+
+  function recordPcAudioWav(durationMs = 4200) {
+    return new Promise((resolve, reject) => {
+      if (!_pcAudioActive || !_pcCtx || !_pcStream) {
+        reject(new Error('PC audio not active'));
+        return;
+      }
+      const sr = _pcCtx.sampleRate || 44100;
+      const src = _pcCtx.createMediaStreamSource(_pcStream);
+      const proc = _pcCtx.createScriptProcessor(4096, 1, 1);
+      const silentGain = _pcCtx.createGain();
+      silentGain.gain.value = 0;
+
+      const chunks = [];
+      let totalSamples = 0;
+      let energySum = 0;
+      const targetSamples = Math.floor((sr * durationMs) / 1000);
+      let done = false;
+
+      const finish = () => {
+        if (done) return;
+        done = true;
+        try { proc.disconnect(); } catch (_) {}
+        try { src.disconnect(); } catch (_) {}
+        try { silentGain.disconnect(); } catch (_) {}
+
+        const rms = totalSamples ? Math.sqrt(energySum / totalSamples) : 0;
+        if (rms < 0.002) {
+          resolve({ silent: true, blob: null, durationMs });
+          return;
+        }
+
+        const pcm = new Int16Array(totalSamples);
+        let offset = 0;
+        for (const ch of chunks) {
+          for (let i = 0; i < ch.length && offset < totalSamples; i++) {
+            const s = Math.max(-1, Math.min(1, ch[i]));
+            pcm[offset++] = s < 0 ? s * 0x8000 : s * 0x7fff;
+          }
+        }
+        const wavLen = 44 + pcm.byteLength;
+        const buf = new ArrayBuffer(wavLen);
+        const view = new DataView(buf);
+        const writeStr = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+        writeStr(0, 'RIFF');
+        view.setUint32(4, wavLen - 8, true);
+        writeStr(8, 'WAVE');
+        writeStr(12, 'fmt ');
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true);
+        view.setUint32(24, sr, true);
+        view.setUint32(28, sr * 2, true);
+        view.setUint16(32, 2, true);
+        view.setUint16(34, 16, true);
+        writeStr(36, 'data');
+        view.setUint32(40, pcm.byteLength, true);
+        new Uint8Array(buf, 44).set(new Uint8Array(pcm.buffer));
+        resolve({ silent: false, blob: new Blob([buf], { type: 'audio/wav' }), durationMs });
+      };
+
+      proc.onaudioprocess = (ev) => {
+        if (!_pcAudioActive || done) { finish(); return; }
+        const input = ev.inputBuffer.getChannelData(0);
+        const copy = new Float32Array(input);
+        for (let i = 0; i < copy.length; i++) energySum += copy[i] * copy[i];
+        chunks.push(copy);
+        totalSamples += copy.length;
+        if (totalSamples >= targetSamples) finish();
+      };
+
+      src.connect(proc);
+      proc.connect(silentGain);
+      silentGain.connect(_pcCtx.destination);
+      setTimeout(finish, durationMs + 1200);
+    });
+  }
   let _nlOrbitAngle = 0, _nlGridScroll = 0, _terrainZ = 0, _tunnelRoll = 0, _polyRx = 0.4, _polyRy = 0.2;
   let _nlStars = [], _nlTrailStars = [], _nlMeteors = [], _nlElements = [], _nlRipples = [], _nlStreaks = [];
   let _3dTunnelRings = [], _3dTunnelStars = [], _3dRingPts = [], _3dMonoliths = [], _3dRainDrops = [], _3dPuddles = [];
@@ -2509,7 +2586,7 @@ const FxEngine = (() => {
     });
   }
 
-  return { init, draw, triggerWordFX, setEmojiFx, setChoreo, setMode, setConstellationPts, setSpotlight, pulseReactor, setReactorMode, setNoLyricsMode, setNoLyricsStyle, set3DScene, setVibeName, setColorGradient, COLOR_GRADIENTS, getBeatEnergy: () => _beatEnergy, REACTOR_MODES, startPcAudio, stopPcAudio, isPcAudioActive: () => _pcAudioActive };
+  return { init, draw, triggerWordFX, setEmojiFx, setChoreo, setMode, setConstellationPts, setSpotlight, pulseReactor, setReactorMode, setNoLyricsMode, setNoLyricsStyle, set3DScene, setVibeName, setColorGradient, COLOR_GRADIENTS, getBeatEnergy: () => _beatEnergy, REACTOR_MODES, startPcAudio, stopPcAudio, isPcAudioActive: () => _pcAudioActive, recordPcAudioWav };
 })();
 
 /* ─────────────────────────────────────────────────────
@@ -5986,6 +6063,7 @@ const Visualizer = {
   startPcAudio(src, onEnded) { return FxEngine.startPcAudio(src, onEnded); },
   stopPcAudio() { FxEngine.stopPcAudio(); },
   isPcAudioActive() { return FxEngine.isPcAudioActive(); },
+  recordPcAudioWav(ms) { return FxEngine.recordPcAudioWav(ms); },
   startBeat() {},
   stopBeat() {}
 };

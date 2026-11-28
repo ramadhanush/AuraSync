@@ -5,6 +5,7 @@ Serves the visualizer on http://127.0.0.1:8888/ and provides
 /api/lyrics?track=...&artist=...&duration=... using Musixmatch.
 """
 
+import asyncio
 import http.server
 import http.cookiejar
 import json
@@ -444,6 +445,63 @@ class LyricVisionHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_response(400)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if parsed.path == "/api/recognize":
+            length = int(self.headers.get("Content-Length", "0"))
+            wav_bytes = self.rfile.read(length)
+            try:
+                from shazamio import Shazam
+            except ImportError:
+                body = json.dumps({"ok": False, "error": "shazamio not installed (run: pip install shazamio)"}).encode("utf-8")
+                self.send_response(501)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+
+            try:
+                async def _run_shazam():
+                    shazam = Shazam()
+                    return await shazam.recognize(wav_bytes)
+
+                res = asyncio.run(_run_shazam())
+                tr = res.get("track") or {}
+                matches = res.get("matches") or []
+                if tr:
+                    album_name = ""
+                    for sec in tr.get("sections", []):
+                        for meta in sec.get("metadata", []):
+                            if str(meta.get("title", "")).lower() == "album":
+                                album_name = meta.get("text", "")
+                                break
+                    imgs = tr.get("images") or {}
+                    art_url = imgs.get("coverart") or imgs.get("background") or ""
+                    offset_sec = float(matches[0].get("offset", 0)) if matches else 0.0
+                    payload = {
+                        "ok": True,
+                        "matched": True,
+                        "trackId": "shazam:" + str(tr.get("key", "")),
+                        "trackName": tr.get("title", ""),
+                        "artistName": tr.get("subtitle", ""),
+                        "albumName": album_name,
+                        "albumArtUrl": art_url,
+                        "offsetSec": offset_sec,
+                    }
+                else:
+                    payload = {"ok": True, "matched": False}
+                body = json.dumps(payload).encode("utf-8")
+                self.send_response(200)
+            except Exception as e:
+                body = json.dumps({"ok": False, "error": str(e)}).encode("utf-8")
+                self.send_response(500)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
