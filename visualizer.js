@@ -4295,11 +4295,11 @@ const ThreeEngine = (() => {
         texturePosition: { value: null },
         textureDefaultPosition: { value: defTex },
         time: { value: 0 },
-        speed: { value: 0.055 },
-        dieSpeed: { value: 0.012 },
+        speed: { value: 0.075 },
+        dieSpeed: { value: 0.011 },
         radius: { value: 1.0 },
-        curlSize: { value: 0.24 },
-        attraction: { value: 1.4 },
+        curlSize: { value: 0.30 },
+        attraction: { value: 1.85 },
         followPos: { value: new THREE.Vector3(0, 0, 0) }
       },
       vertexShader: `void main(){ gl_Position = vec4(position, 1.0); }`,
@@ -4322,12 +4322,12 @@ const ThreeEngine = (() => {
           float life = posInfo.a - dieSpeed;
           if (life < 0.0) {
             vec4 defInfo = texture2D(textureDefaultPosition, uv);
-            pos = defInfo.xyz * (0.45 + 0.12 * sin(time * 3.0)) * radius + followPos;
-            life = 0.55 + fract(defInfo.w * 21.4131 + time * 0.3);
+            pos = defInfo.xyz * (0.38 + 0.14 * sin(time * 2.5)) * radius + followPos;
+            life = 0.6 + fract(defInfo.w * 21.4131 + time * 0.3);
           } else {
             vec3 delta = followPos - pos;
-            pos += delta * (0.008 + life * 0.015) * attraction * speed;
-            pos += curl(pos * curlSize, time * 0.25, 0.14 + (1.0 - life) * 0.12) * speed * 1.45;
+            pos += delta * (0.012 + life * 0.022) * attraction * speed;
+            pos += curl(pos * curlSize, time * 0.28, 0.16 + (1.0 - life) * 0.14) * speed * 1.75;
           }
           gl_FragColor = vec4(pos, life);
         }
@@ -4339,8 +4339,8 @@ const ThreeEngine = (() => {
 
     const pPos = new Float32Array(AMOUNT * 3);
     for (let i = 0; i < AMOUNT; i++) {
-      pPos[i * 3]     = (i % SIZE) / SIZE;
-      pPos[i * 3 + 1] = Math.floor(i / SIZE) / SIZE;
+      pPos[i * 3]     = (i % SIZE + 0.5) / SIZE;
+      pPos[i * 3 + 1] = (Math.floor(i / SIZE) + 0.5) / SIZE;
       pPos[i * 3 + 2] = 0;
     }
     const pGeo = new THREE.BufferGeometry();
@@ -4351,16 +4351,22 @@ const ThreeEngine = (() => {
         texturePosition: { value: null },
         color1: { value: new THREE.Color(0x38bdf8) },
         color2: { value: new THREE.Color(0xa855f7) },
-        uAlpha: { value: 0.85 }
+        uAlpha: { value: 1.0 },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        uBeat: { value: 0 }
       },
       vertexShader: `
         uniform sampler2D texturePosition;
+        uniform float uPixelRatio;
+        uniform float uBeat;
         varying float vLife;
         void main() {
           vec4 posInfo = texture2D(texturePosition, position.xy);
           vec4 mv = modelViewMatrix * vec4(posInfo.xyz, 1.0);
           vLife = posInfo.w;
-          gl_PointSize = clamp(28.0 / max(1.0, length(mv.xyz)) * smoothstep(0.0, 0.25, posInfo.w), 1.2, 6.5);
+          float lifeScale = smoothstep(0.0, 0.22, posInfo.w) * (0.65 + 0.35 * sin(posInfo.w * 3.14159));
+          float sz = (96.0 + uBeat * 42.0) / max(1.0, length(mv.xyz)) * uPixelRatio * lifeScale;
+          gl_PointSize = clamp(sz, 2.2 * uPixelRatio, 18.0 * uPixelRatio);
           gl_Position = projectionMatrix * mv;
         }
       `,
@@ -4368,14 +4374,18 @@ const ThreeEngine = (() => {
         uniform vec3 color1;
         uniform vec3 color2;
         uniform float uAlpha;
+        uniform float uBeat;
         varying float vLife;
         void main() {
           vec2 d = gl_PointCoord - 0.5;
           float r = length(d);
           if (r > 0.5) discard;
-          float soft = pow(1.0 - r * 2.0, 1.8);
+          float halo = smoothstep(0.5, 0.0, r);
+          float core = smoothstep(0.24, 0.0, r);
           vec3 col = mix(color2, color1, smoothstep(0.0, 0.75, vLife));
-          gl_FragColor = vec4(col, soft * uAlpha * smoothstep(0.0, 0.2, vLife));
+          col = mix(col, vec3(1.0), core * (0.55 + uBeat * 0.25));
+          float alpha = (halo * 0.75 + core * 0.55) * uAlpha * smoothstep(0.0, 0.18, vLife);
+          gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
         }
       `,
       transparent: true,
@@ -4385,6 +4395,7 @@ const ThreeEngine = (() => {
 
     _plPoints = new THREE.Points(pGeo, _plMat);
     _plPoints.position.set(0, 0, -2.5);
+    _plPoints.frustumCulled = false;
     g.add(_plPoints);
     return g;
   }
@@ -4791,7 +4802,7 @@ const ThreeEngine = (() => {
         tile.sideMat.color.lerp(tgtSide, 0.14);
       }
     } else if (mode === 'particle_love_3d') {
-      camera.position.set(0, 0.2, 9.2);
+      camera.position.set(0, 0.2, 7.4);
       camera.lookAt(0, 0, -2.5);
       camera.rotation.z = 0;
 
@@ -4812,12 +4823,12 @@ const ThreeEngine = (() => {
 
       _plPosMat.uniforms.texturePosition.value = prevRT.texture;
       _plPosMat.uniforms.time.value = t;
-      _plPosMat.uniforms.speed.value = 0.045 + kick * 0.065 + snare * 0.035;
-      _plPosMat.uniforms.radius.value = 0.85 + sub * 0.55 + kick * 0.35;
+      _plPosMat.uniforms.speed.value = 0.06 + kick * 0.08 + snare * 0.045;
+      _plPosMat.uniforms.radius.value = 0.78 + sub * 0.55 + kick * 0.35;
       _plPosMat.uniforms.followPos.value.set(
-        Math.sin(t * 0.75) * 2.8,
-        Math.sin(t * 1.15) * 1.5,
-        Math.cos(t * 0.65) * 1.8
+        Math.sin(t * 0.72) * 3.2,
+        Math.cos(t * 1.08) * 1.65,
+        Math.sin(t * 0.54) * 1.6
       );
       renderer.setRenderTarget(nextRT);
       renderer.render(_plSimScene, _plSimCam);
@@ -4826,8 +4837,9 @@ const ThreeEngine = (() => {
       _plMat.uniforms.texturePosition.value = nextRT.texture;
       _plMat.uniforms.color1.value.setHex(c1);
       _plMat.uniforms.color2.value.setHex(c2);
-      _plMat.uniforms.uAlpha.value = noLyrics ? 0.92 : 0.65;
-      _plPoints.rotation.y = t * 0.08;
+      _plMat.uniforms.uAlpha.value = noLyrics ? 1.0 : 0.88;
+      _plMat.uniforms.uBeat.value = Math.min(1.0, kick * 0.85 + snare * 0.55);
+      _plPoints.rotation.y = t * 0.1;
     }
 
     renderer.render(scene, camera);
