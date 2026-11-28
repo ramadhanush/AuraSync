@@ -742,10 +742,10 @@ const FxEngine = (() => {
   function _pickAuto3DMode() {
     const vibeMap = {
       sad:       ['rain_storm_3d', 'moonlight_meadow_3d'],
-      chill:     ['moonlight_meadow_3d', 'sunset_horizon_3d'],
+      chill:     ['aurelia_3d', 'moonlight_meadow_3d', 'sunset_horizon_3d'],
       jazz:      ['moonlight_meadow_3d', 'rain_storm_3d'],
-      romantic:  ['moonlight_meadow_3d', 'sunset_horizon_3d'],
-      dreamy:    ['particle_love_3d', 'cosmic_galaxy_3d', 'moonlight_meadow_3d'],
+      romantic:  ['aurelia_3d', 'moonlight_meadow_3d', 'sunset_horizon_3d'],
+      dreamy:    ['aurelia_3d', 'particle_love_3d', 'cosmic_galaxy_3d', 'moonlight_meadow_3d'],
       rock:      ['particle_love_3d', 'cosmic_galaxy_3d', 'wireframe_terrain'],
       happy:     ['sunset_horizon_3d', 'cosmic_galaxy_3d'],
       ig_story:  ['sunset_horizon_3d', 'moonlight_meadow_3d'],
@@ -3464,6 +3464,9 @@ const ThreeEngine = (() => {
   const PS_FILLER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   // Particle Love / The-Spirit (Edan Kwan, MIT) FBO Curl-Noise Simulator pools
   let _plMat, _plPoints, _plRt1, _plRt2, _plSimScene, _plSimCam, _plPosMat, _plCopyMat, _plQuad, _plPing = 0, _plInited = false;
+  // Aurelia Jellyfish (holtsetio/aurelia, MIT) pools
+  const _aureliaMedusae = [];
+  let _aureliaPlanktonMat, _aureliaGodraysMat;
 
   function _hexToInt(hex) {
     if (!hex || typeof hex !== 'string') return 0x38bdf8;
@@ -4400,6 +4403,403 @@ const ThreeEngine = (() => {
     return g;
   }
 
+  function _buildAureliaGroup() {
+    const g = new THREE.Group();
+
+    // 1. Parametric Bell Geometry (holtsetio/aurelia medusaBellFormula + medusaBellPattern)
+    const AZ_SEG = 64, ZEN_SEG = 32;
+    const bellPos = [], bellUv = [], bellZen = [], bellAz = [], bellIdx = [];
+    for (let z = 0; z <= ZEN_SEG; z++) {
+      const zenith = z / ZEN_SEG;
+      for (let a = 0; a <= AZ_SEG; a++) {
+        const azimuth = (a / AZ_SEG) * Math.PI * 2;
+        bellPos.push(0, 0, 0);
+        bellUv.push(Math.sin(azimuth) * zenith, Math.cos(azimuth) * zenith);
+        bellZen.push(zenith);
+        bellAz.push(azimuth);
+      }
+    }
+    for (let z = 0; z < ZEN_SEG; z++) {
+      for (let a = 0; a < AZ_SEG; a++) {
+        const i0 = z * (AZ_SEG + 1) + a;
+        const i1 = i0 + 1;
+        const i2 = i0 + (AZ_SEG + 1);
+        const i3 = i2 + 1;
+        bellIdx.push(i0, i2, i1, i1, i2, i3);
+      }
+    }
+    const bellGeo = new THREE.BufferGeometry();
+    bellGeo.setAttribute('position', new THREE.Float32BufferAttribute(bellPos, 3));
+    bellGeo.setAttribute('uv', new THREE.Float32BufferAttribute(bellUv, 2));
+    bellGeo.setAttribute('aZenith', new THREE.Float32BufferAttribute(bellZen, 1));
+    bellGeo.setAttribute('aAzimuth', new THREE.Float32BufferAttribute(bellAz, 1));
+    bellGeo.setIndex(bellIdx);
+
+    const BELL_POS_GLSL = `
+      vec3 getBellPos(float phase, float zenith, float azimuth, float t) {
+        float modZen = zenith * (0.92 + 0.05 * sin(azimuth * 3.0 + t * 0.7));
+        float modPhase = phase - mix(0.0, modZen * 0.95, modZen) + 1.5707963;
+        float riffles = mix(1.0, sin(azimuth * 16.0 + 1.5707963) * 0.025 + 1.0, smoothstep(0.5, 1.0, zenith));
+        float xr = (sin(modPhase) * 0.3 + 1.3) * riffles;
+        float polarAngle = (sin(modPhase + 3.0) * 0.15 + 0.5) * modZen * 3.14159265;
+        float r = sin(polarAngle) * xr;
+        float y = cos(polarAngle);
+        return vec3(sin(azimuth) * r, y, cos(azimuth) * r);
+      }
+    `;
+
+    // 2. 4 Ruffled Oral Arms Geometry (holtsetio/aurelia medusaOralArms)
+    const ARMS_NUM = 4, ARM_LEN = 26, ARM_W = 5;
+    const armPos = [], armUv = [], armMeta = [], armIdx = [];
+    for (let i = 0; i < ARMS_NUM; i++) {
+      const baseAz = (i / ARMS_NUM) * Math.PI * 2;
+      const baseVert = armPos.length / 3;
+      for (let y = 0; y < ARM_LEN; y++) {
+        const ty = y / (ARM_LEN - 1);
+        for (let x = 0; x < ARM_W; x++) {
+          const tx = x / (ARM_W - 1);
+          armPos.push(0, 0, 0);
+          armUv.push(tx, ty);
+          armMeta.push(baseAz, ty, tx - 0.5, i);
+        }
+      }
+      for (let y = 0; y < ARM_LEN - 1; y++) {
+        for (let x = 0; x < ARM_W - 1; x++) {
+          const v0 = baseVert + y * ARM_W + x;
+          const v1 = v0 + 1;
+          const v2 = v0 + ARM_W;
+          const v3 = v2 + 1;
+          armIdx.push(v0, v2, v1, v1, v2, v3);
+        }
+      }
+    }
+    const armGeo = new THREE.BufferGeometry();
+    armGeo.setAttribute('position', new THREE.Float32BufferAttribute(armPos, 3));
+    armGeo.setAttribute('uv', new THREE.Float32BufferAttribute(armUv, 2));
+    armGeo.setAttribute('aMeta', new THREE.Float32BufferAttribute(armMeta, 4));
+    armGeo.setIndex(armIdx);
+
+    // 3. 20 Trailing Tentacles Geometry (holtsetio/aurelia medusaTentacles)
+    const TENT_NUM = 20, TENT_SEG = 22;
+    const tentPos = [], tentMeta = [];
+    for (let i = 0; i < TENT_NUM; i++) {
+      const az = (i / TENT_NUM) * Math.PI * 2 + (Math.sin(i * 7.3) * 0.06);
+      const lenScale = 0.85 + 0.35 * ((i * 37) % 10) / 10;
+      for (let s = 0; s < TENT_SEG - 1; s++) {
+        const t0 = s / (TENT_SEG - 1);
+        const t1 = (s + 1) / (TENT_SEG - 1);
+        tentPos.push(0, 0, 0, 0, 0, 0);
+        tentMeta.push(az, t0, lenScale, i, az, t1, lenScale, i);
+      }
+    }
+    const tentGeo = new THREE.BufferGeometry();
+    tentGeo.setAttribute('position', new THREE.Float32BufferAttribute(tentPos, 3));
+    tentGeo.setAttribute('aMeta', new THREE.Float32BufferAttribute(tentMeta, 4));
+
+    const medusaConfigs = [
+      { pos: [0.0,  0.1, -2.0], scale: 1.05, phaseOff: 0.0,  speed: 1.00, tilt: [0.22, 0.0, -0.14] },
+      { pos: [-4.2, -1.2, -5.8], scale: 0.72, phaseOff: 1.8,  speed: 0.88, tilt: [0.35, 0.4, 0.25] },
+      { pos: [4.5,  1.4, -6.5], scale: 0.65, phaseOff: 3.4,  speed: 1.12, tilt: [-0.25, -0.3, -0.32] },
+      { pos: [-2.8, 2.3, -9.5], scale: 0.50, phaseOff: 5.1,  speed: 0.94, tilt: [0.18, 0.2, -0.28] },
+      { pos: [3.2, -2.1, -9.0], scale: 0.54, phaseOff: 2.7,  speed: 1.05, tilt: [0.28, -0.4, 0.20] }
+    ];
+
+    _aureliaMedusae.length = 0;
+    medusaConfigs.forEach((cfg, idx) => {
+      const mGroup = new THREE.Group();
+      mGroup.position.set(...cfg.pos);
+      mGroup.scale.setScalar(cfg.scale);
+      mGroup.rotation.set(...cfg.tilt);
+
+      const bellMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uPhase: { value: cfg.phaseOff },
+          uTime: { value: 0 },
+          uCharge: { value: 0 },
+          uColor1: { value: new THREE.Color(0x38bdf8) },
+          uColor2: { value: new THREE.Color(0xf97316) },
+          uAlpha: { value: 0.88 }
+        },
+        vertexShader: `
+          attribute float aZenith;
+          attribute float aAzimuth;
+          uniform float uPhase;
+          uniform float uTime;
+          varying vec2 vUv;
+          varying float vZenith;
+          varying float vAzimuth;
+          varying vec3 vNormalView;
+          varying vec3 vViewPos;
+          varying vec3 vLocalPos;
+          ${BELL_POS_GLSL}
+          void main() {
+            vUv = uv;
+            vZenith = aZenith;
+            vAzimuth = aAzimuth;
+            vec3 p = getBellPos(uPhase, aZenith, aAzimuth, uTime);
+            vec3 pZ = getBellPos(uPhase, min(1.0, aZenith + 0.01), aAzimuth, uTime);
+            vec3 pA = getBellPos(uPhase, aZenith, aAzimuth + 0.01, uTime);
+            vec3 n = normalize(cross(pZ - p, pA - p));
+            vLocalPos = p;
+            vec4 mv = modelViewMatrix * vec4(p, 1.0);
+            vViewPos = -mv.xyz;
+            vNormalView = normalize(normalMatrix * n);
+            gl_Position = projectionMatrix * mv;
+          }
+        `,
+        fragmentShader: `
+          uniform float uPhase;
+          uniform float uTime;
+          uniform float uCharge;
+          uniform vec3 uColor1;
+          uniform vec3 uColor2;
+          uniform float uAlpha;
+          varying vec2 vUv;
+          varying float vZenith;
+          varying float vAzimuth;
+          varying vec3 vNormalView;
+          varying vec3 vViewPos;
+          varying vec3 vLocalPos;
+          void main() {
+            vec3 viewDir = normalize(vViewPos);
+            float fresnel = pow(1.0 - abs(dot(normalize(vNormalView), viewDir)), 2.2);
+            // 4-fold Aurelia gonad/canal pattern + margin glow
+            float a = abs(mod((vAzimuth / 3.14159265) * 4.0, 0.5) - 0.25);
+            float canalFade = smoothstep(0.18, 0.30, vZenith) * (1.0 - smoothstep(0.65, 0.92, vZenith));
+            float canal = (1.0 - smoothstep(0.02, 0.08, a)) * canalFade;
+            float innerRing = (1.0 - smoothstep(0.15, 0.26, abs(vZenith - 0.34))) * (0.55 + 0.45 * cos(vAzimuth * 4.0));
+            float marginGlow = smoothstep(0.76, 1.0, vZenith);
+            float pulseWave = pow(sin(uPhase + vLocalPos.y * 2.2) * 0.5 + 0.5, 6.0);
+            vec3 coreCol = mix(vec3(0.75, 0.92, 1.0), uColor1, 0.55);
+            vec3 bioCol = mix(vec3(1.0, 0.42, 0.18), uColor2, 0.5);
+            vec3 col = mix(coreCol * 0.35, bioCol, clamp(canal * 0.9 + innerRing * 0.75, 0.0, 1.0));
+            col += coreCol * (fresnel * 1.15 + marginGlow * 0.85);
+            col += bioCol * pulseWave * (0.45 + uCharge * 1.1) * (0.4 + 0.6 * canal + marginGlow);
+            float alpha = clamp((0.16 + fresnel * 0.58 + canal * 0.42 + innerRing * 0.35 + marginGlow * 0.45) * uAlpha, 0.0, 0.95);
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending
+      });
+
+      const armMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uPhase: { value: cfg.phaseOff },
+          uTime: { value: 0 },
+          uCharge: { value: 0 },
+          uColor1: { value: new THREE.Color(0x38bdf8) },
+          uColor2: { value: new THREE.Color(0xf97316) },
+          uAlpha: { value: 0.72 }
+        },
+        vertexShader: `
+          attribute vec4 aMeta; // baseAz, ty, txCentered, armIdx
+          uniform float uPhase;
+          uniform float uTime;
+          varying vec2 vUv;
+          varying float vTy;
+          varying float vEdge;
+          void main() {
+            vUv = uv;
+            vTy = aMeta.y;
+            vEdge = abs(aMeta.z) * 2.0;
+            float az = aMeta.x;
+            float ty = aMeta.y;
+            float lag = uPhase - ty * 2.6;
+            float width = (0.28 * (1.0 - ty * 0.72)) * (1.0 + 0.25 * sin(ty * 18.0 - uTime * 2.5));
+            float sway = sin(lag + aMeta.w * 1.57) * 0.32 * ty;
+            float r = 0.22 + ty * 0.16 + sway * 0.35;
+            vec3 center = vec3(sin(az) * r, 0.18 - ty * 2.75 - 0.12 * sin(lag), cos(az) * r);
+            vec3 tangent = vec3(cos(az), 0.0, -sin(az));
+            vec3 ruffle = normalize(vec3(sin(az), 0.0, cos(az))) * sin(ty * 24.0 - uTime * 3.0 + aMeta.w) * 0.09 * vEdge;
+            vec3 p = center + tangent * (aMeta.z * width * 2.0) + ruffle;
+            p.x += sin(uTime * 1.1 + ty * 4.0 + aMeta.w) * 0.16 * ty;
+            p.z += cos(uTime * 0.9 + ty * 3.5 + aMeta.w) * 0.16 * ty;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform float uCharge;
+          uniform vec3 uColor1;
+          uniform vec3 uColor2;
+          uniform float uAlpha;
+          varying vec2 vUv;
+          varying float vTy;
+          varying float vEdge;
+          void main() {
+            float fade = (1.0 - smoothstep(0.65, 1.0, vTy)) * smoothstep(0.0, 0.08, vTy);
+            float ruffleGlow = pow(vEdge, 1.6);
+            vec3 col = mix(uColor2, vec3(0.88, 0.92, 1.0), 0.45 + 0.45 * ruffleGlow);
+            col += uColor1 * (0.35 + uCharge * 0.65) * ruffleGlow;
+            gl_FragColor = vec4(col, fade * (0.28 + 0.55 * ruffleGlow) * uAlpha);
+          }
+        `,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending
+      });
+
+      const tentMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uPhase: { value: cfg.phaseOff },
+          uTime: { value: 0 },
+          uCharge: { value: 0 },
+          uColor1: { value: new THREE.Color(0x38bdf8) },
+          uAlpha: { value: 0.62 }
+        },
+        vertexShader: `
+          attribute vec4 aMeta; // az, tSeg, lenScale, idx
+          uniform float uPhase;
+          uniform float uTime;
+          varying float vT;
+          ${BELL_POS_GLSL}
+          void main() {
+            vT = aMeta.y;
+            float az = aMeta.x;
+            float tSeg = aMeta.y;
+            vec3 anchor = getBellPos(uPhase, 0.98, az, uTime);
+            float lag = uPhase - tSeg * 3.2;
+            float drift = sin(lag + aMeta.w * 0.7) * 0.35 * tSeg + sin(uTime * 0.85 + tSeg * 5.0 + aMeta.w) * 0.22 * tSeg;
+            vec3 p = anchor;
+            p.y -= tSeg * 3.4 * aMeta.z;
+            p.x += sin(az) * drift + cos(uTime * 0.7 + aMeta.w) * 0.14 * tSeg;
+            p.z += cos(az) * drift + sin(uTime * 0.6 + aMeta.w) * 0.14 * tSeg;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform float uCharge;
+          uniform vec3 uColor1;
+          uniform float uAlpha;
+          varying float vT;
+          void main() {
+            float fade = (1.0 - smoothstep(0.3, 1.0, vT));
+            vec3 col = mix(uColor1, vec3(0.85, 0.95, 1.0), 0.5 + 0.3 * (1.0 - vT));
+            gl_FragColor = vec4(col * (1.0 + uCharge * 0.6), fade * uAlpha);
+          }
+        `,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+
+      const bellMesh = new THREE.Mesh(bellGeo, bellMat);
+      bellMesh.frustumCulled = false;
+      const armMesh = new THREE.Mesh(armGeo, armMat);
+      armMesh.frustumCulled = false;
+      const tentLines = new THREE.LineSegments(tentGeo, tentMat);
+      tentLines.frustumCulled = false;
+
+      mGroup.add(bellMesh, armMesh, tentLines);
+      g.add(mGroup);
+      _aureliaMedusae.push({
+        group: mGroup,
+        bellMat,
+        armMat,
+        tentMat,
+        basePos: cfg.pos,
+        baseScale: cfg.scale,
+        baseTilt: cfg.tilt,
+        phase: cfg.phaseOff,
+        speed: cfg.speed,
+        seed: idx * 1.91
+      });
+    });
+
+    // 4. Bioluminescent Plankton (holtsetio/aurelia plankton.js)
+    const PLANKTON_N = 1200;
+    const plkPos = new Float32Array(PLANKTON_N * 3);
+    const plkSeed = new Float32Array(PLANKTON_N);
+    for (let i = 0; i < PLANKTON_N; i++) {
+      plkPos[i * 3]     = (Math.random() - 0.5) * 24;
+      plkPos[i * 3 + 1] = (Math.random() - 0.5) * 16;
+      plkPos[i * 3 + 2] = -14 + Math.random() * 18;
+      plkSeed[i] = Math.random() * 100;
+    }
+    const plkGeo = new THREE.BufferGeometry();
+    plkGeo.setAttribute('position', new THREE.BufferAttribute(plkPos, 3));
+    plkGeo.setAttribute('aSeed', new THREE.BufferAttribute(plkSeed, 1));
+    _aureliaPlanktonMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uColor: { value: new THREE.Color(0x38bdf8) },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        uBeat: { value: 0 }
+      },
+      vertexShader: `
+        attribute float aSeed;
+        uniform float uTime;
+        uniform float uPixelRatio;
+        uniform float uBeat;
+        varying float vFlicker;
+        void main() {
+          vec3 p = position;
+          p.x += sin(uTime * 0.25 + aSeed) * 0.65;
+          p.y += mod(uTime * 0.18 + aSeed, 16.0) - 8.0 - position.y * 0.3;
+          p.z += cos(uTime * 0.22 + aSeed * 1.3) * 0.55;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          vFlicker = 0.35 + 0.65 * (0.5 + 0.5 * sin(uTime * 2.2 + aSeed * 3.7));
+          gl_PointSize = clamp((38.0 + uBeat * 18.0) / max(1.0, -mv.z) * uPixelRatio, 1.5 * uPixelRatio, 8.0 * uPixelRatio);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        varying float vFlicker;
+        void main() {
+          float r = length(gl_PointCoord - 0.5);
+          if (r > 0.5) discard;
+          float soft = smoothstep(0.5, 0.0, r);
+          gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.4), soft * vFlicker * 0.72);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const plkPts = new THREE.Points(plkGeo, _aureliaPlanktonMat);
+    plkPts.frustumCulled = false;
+    g.add(plkPts);
+
+    // 5. Underwater Volumetric Godrays (holtsetio/aurelia godrays.js)
+    _aureliaGodraysMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uColor: { value: new THREE.Color(0x38bdf8) },
+        uBeat: { value: 0 }
+      },
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uColor;
+        uniform float uBeat;
+        varying vec2 vUv;
+        void main() {
+          float xFade = sin(vUv.x * 3.14159265);
+          float yFade = pow(vUv.y, 1.4) * smoothstep(0.0, 0.25, vUv.y);
+          float shimmer = 0.7 + 0.3 * sin(vUv.x * 12.0 + uTime * 0.8);
+          float alpha = xFade * yFade * shimmer * (0.085 + uBeat * 0.045);
+          gl_FragColor = vec4(mix(vec3(0.4, 0.85, 1.0), uColor, 0.45), alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending
+    });
+    for (let i = 0; i < 6; i++) {
+      const ray = new THREE.Mesh(new THREE.PlaneGeometry(3.8 + (i % 3) * 1.4, 22), _aureliaGodraysMat);
+      ray.position.set(-7.5 + i * 3.0, 3.2, -6.5 - (i % 2) * 3.5);
+      ray.rotation.z = -0.28 + (i % 3) * 0.04;
+      g.add(ray);
+    }
+
+    return g;
+  }
+
   function _buildPlainSightGroup() {
     const g = new THREE.Group();
     g.rotation.z = 0.085; // subtle architectural counter-clockwise tilt
@@ -4558,6 +4958,7 @@ const ThreeEngine = (() => {
       _groups.aurora_ribbons_3d   = _buildMonolithGroup();
       _groups.plain_sight_3d      = _buildPlainSightGroup();
       _groups.particle_love_3d    = _buildParticleLoveGroup();
+      _groups.aurelia_3d          = _buildAureliaGroup();
 
       Object.values(_groups).forEach(gr => { gr.visible = false; scene.add(gr); });
 
@@ -4586,7 +4987,9 @@ const ThreeEngine = (() => {
       return;
     }
     _curMode = mode;
-    renderer.setClearColor(mode === 'particle_love_3d' ? 0x05050a : 0x000000, mode === 'particle_love_3d' ? 1 : 0);
+    if (mode === 'particle_love_3d') renderer.setClearColor(0x05050a, 1);
+    else if (mode === 'aurelia_3d') renderer.setClearColor(0x020814, 1);
+    else renderer.setClearColor(0x000000, 0);
 
     const c1 = _hexToInt(cols.c1), c2 = _hexToInt(cols.c2), c3 = _hexToInt(cols.c3);
     _light1.color.setHex(c1);
@@ -4841,6 +5244,50 @@ const ThreeEngine = (() => {
       _plMat.uniforms.uAlpha.value = noLyrics ? 1.0 : 0.88;
       _plMat.uniforms.uBeat.value = Math.min(1.0, kick * 0.85 + snare * 0.55);
       _plPoints.rotation.y = t * 0.1;
+    } else if (mode === 'aurelia_3d') {
+      camera.position.set(Math.sin(t * 0.18) * 0.45, 0.25 + Math.cos(t * 0.22) * 0.25, 7.6);
+      camera.lookAt(0, -0.35, -3.2);
+      camera.rotation.z = 0;
+
+      const charge = Math.min(1.0, kick * 0.7 + snare * 0.65);
+      const alphaScale = noLyrics ? 1.0 : 0.78;
+      _aureliaMedusae.forEach((m) => {
+        m.phase += (0.024 + kick * 0.022 + sub * 0.012) * m.speed;
+        const bobY = Math.sin(m.phase) * 0.28 + Math.sin(t * 0.35 + m.seed) * 0.35;
+        const driftX = Math.sin(t * 0.28 + m.seed) * 0.45;
+        m.group.position.set(m.basePos[0] + driftX, m.basePos[1] + bobY, m.basePos[2]);
+        m.group.rotation.set(
+          m.baseTilt[0] + Math.sin(t * 0.4 + m.seed) * 0.08,
+          m.baseTilt[1] + t * 0.12 * m.speed,
+          m.baseTilt[2] + Math.cos(t * 0.35 + m.seed) * 0.08
+        );
+        m.group.scale.setScalar(m.baseScale * (1.0 + sub * 0.06));
+        m.bellMat.uniforms.uPhase.value = m.phase;
+        m.bellMat.uniforms.uTime.value = t;
+        m.bellMat.uniforms.uCharge.value = charge;
+        m.bellMat.uniforms.uColor1.value.setHex(c1);
+        m.bellMat.uniforms.uColor2.value.setHex(c2);
+        m.bellMat.uniforms.uAlpha.value = 0.88 * alphaScale;
+
+        m.armMat.uniforms.uPhase.value = m.phase;
+        m.armMat.uniforms.uTime.value = t;
+        m.armMat.uniforms.uCharge.value = charge;
+        m.armMat.uniforms.uColor1.value.setHex(c1);
+        m.armMat.uniforms.uColor2.value.setHex(c2);
+        m.armMat.uniforms.uAlpha.value = 0.72 * alphaScale;
+
+        m.tentMat.uniforms.uPhase.value = m.phase;
+        m.tentMat.uniforms.uTime.value = t;
+        m.tentMat.uniforms.uCharge.value = charge;
+        m.tentMat.uniforms.uColor1.value.setHex(c1);
+        m.tentMat.uniforms.uAlpha.value = 0.62 * alphaScale;
+      });
+      _aureliaPlanktonMat.uniforms.uTime.value = t;
+      _aureliaPlanktonMat.uniforms.uColor.value.setHex(c1);
+      _aureliaPlanktonMat.uniforms.uBeat.value = charge;
+      _aureliaGodraysMat.uniforms.uTime.value = t;
+      _aureliaGodraysMat.uniforms.uColor.value.setHex(c1);
+      _aureliaGodraysMat.uniforms.uBeat.value = charge;
     }
 
     renderer.render(scene, camera);
