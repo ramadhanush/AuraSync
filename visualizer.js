@@ -4178,12 +4178,12 @@ const ThreeEngine = (() => {
   // Adapted from edankwan/The-Spirit (MIT License, Copyright (c) 2015 Edan Kwan)
   function _buildParticleLoveGroup() {
     const g = new THREE.Group();
-    const SIZE = 128; // 16,384 GPU-simulated curl-noise particles
+    const SIZE = 256; // 65,536 GPU-simulated curl-noise particles (edankwan/The-Spirit)
     const AMOUNT = SIZE * SIZE;
 
     const data = new Float32Array(AMOUNT * 4);
     for (let i = 0; i < AMOUNT; i++) {
-      const r = (0.5 + Math.random() * 0.5) * 4.5;
+      const r = (0.25 + Math.random() * 0.75) * 2.2;
       const phi = (Math.random() - 0.5) * Math.PI;
       const theta = Math.random() * Math.PI * 2;
       data[i * 4]     = r * Math.cos(theta) * Math.cos(phi);
@@ -4295,11 +4295,11 @@ const ThreeEngine = (() => {
         texturePosition: { value: null },
         textureDefaultPosition: { value: defTex },
         time: { value: 0 },
-        speed: { value: 0.075 },
-        dieSpeed: { value: 0.011 },
+        speed: { value: 0.095 },
+        dieSpeed: { value: 0.008 },
         radius: { value: 1.0 },
-        curlSize: { value: 0.30 },
-        attraction: { value: 1.85 },
+        curlSize: { value: 0.22 },
+        attraction: { value: 0.9 },
         followPos: { value: new THREE.Vector3(0, 0, 0) }
       },
       vertexShader: `void main(){ gl_Position = vec4(position, 1.0); }`,
@@ -4365,8 +4365,8 @@ const ThreeEngine = (() => {
           vec4 mv = modelViewMatrix * vec4(posInfo.xyz, 1.0);
           vLife = posInfo.w;
           float lifeScale = smoothstep(0.0, 0.22, posInfo.w) * (0.65 + 0.35 * sin(posInfo.w * 3.14159));
-          float sz = (96.0 + uBeat * 42.0) / max(1.0, length(mv.xyz)) * uPixelRatio * lifeScale;
-          gl_PointSize = clamp(sz, 2.2 * uPixelRatio, 18.0 * uPixelRatio);
+          float sz = (120.0 + uBeat * 55.0) / max(1.0, length(mv.xyz)) * uPixelRatio * lifeScale;
+          gl_PointSize = clamp(sz, 2.5 * uPixelRatio, 16.0 * uPixelRatio);
           gl_Position = projectionMatrix * mv;
         }
       `,
@@ -4586,6 +4586,7 @@ const ThreeEngine = (() => {
       return;
     }
     _curMode = mode;
+    renderer.setClearColor(mode === 'particle_love_3d' ? 0x05050a : 0x000000, mode === 'particle_love_3d' ? 1 : 0);
 
     const c1 = _hexToInt(cols.c1), c2 = _hexToInt(cols.c2), c3 = _hexToInt(cols.c3);
     _light1.color.setHex(c1);
