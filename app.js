@@ -512,7 +512,9 @@ function showHud() {
     if (!S.settings.keepControlsOpen) {
       D.playerDock?.classList.add('collapsed');
       D.syncWrap?.classList.add('collapsed');
-      D.settingsPanel?.classList.add('hidden');
+      if (localStorage.getItem('lv_settings_locked') !== '1') {
+        D.settingsPanel?.classList.add('hidden');
+      }
       D.queuePanel?.classList.add('hidden');
     }
   }, 3000);
@@ -618,8 +620,82 @@ async function launch() {
 
 /* ═══ Settings events ══════════════════════════════════ */
 function initSettings() {
-  D.btnSettings.addEventListener('click', ()=>D.settingsPanel.classList.toggle('hidden'));
+  let settingsLocked = localStorage.getItem('lv_settings_locked') === '1';
+  const btnLock = document.getElementById('btn-lock-settings');
+  const syncLockUI = () => {
+    if (!btnLock) return;
+    btnLock.classList.toggle('locked', settingsLocked);
+    btnLock.textContent = settingsLocked ? '🔒' : '🔓';
+    btnLock.title = settingsLocked ? 'Settings Locked Open (click to unlock)' : 'Lock Settings Open (stay pinned)';
+  };
+  syncLockUI();
+  btnLock?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    settingsLocked = !settingsLocked;
+    localStorage.setItem('lv_settings_locked', settingsLocked ? '1' : '0');
+    syncLockUI();
+  });
+
+  // Restore saved panel position if dragged previously
+  try {
+    const savedPos = JSON.parse(localStorage.getItem('lv_settings_pos') || 'null');
+    if (savedPos && typeof savedPos.left === 'number' && typeof savedPos.top === 'number') {
+      const maxX = Math.max(8, window.innerWidth - 320);
+      const maxY = Math.max(8, window.innerHeight - 160);
+      D.settingsPanel.style.right = 'auto';
+      D.settingsPanel.style.left = Math.max(8, Math.min(maxX, savedPos.left)) + 'px';
+      D.settingsPanel.style.top  = Math.max(8, Math.min(maxY, savedPos.top)) + 'px';
+    }
+  } catch (_) {}
+
+  // Free drag via .settings-header
+  const header = D.settingsPanel?.querySelector('.settings-header');
+  if (header) {
+    let dragging = false, offX = 0, offY = 0;
+    header.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      dragging = true;
+      const rect = D.settingsPanel.getBoundingClientRect();
+      offX = e.clientX - rect.left;
+      offY = e.clientY - rect.top;
+      D.settingsPanel.style.right = 'auto';
+      D.settingsPanel.style.left = rect.left + 'px';
+      D.settingsPanel.style.top = rect.top + 'px';
+      header.setPointerCapture?.(e.pointerId);
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const w = D.settingsPanel.offsetWidth || 420;
+      const h = D.settingsPanel.offsetHeight || 300;
+      const nx = Math.max(8, Math.min(window.innerWidth - w - 8, e.clientX - offX));
+      const ny = Math.max(8, Math.min(window.innerHeight - Math.min(h, 120) - 8, e.clientY - offY));
+      D.settingsPanel.style.left = nx + 'px';
+      D.settingsPanel.style.top = ny + 'px';
+    });
+    window.addEventListener('pointerup', () => {
+      if (!dragging) return;
+      dragging = false;
+      const left = parseFloat(D.settingsPanel.style.left);
+      const top = parseFloat(D.settingsPanel.style.top);
+      if (Number.isFinite(left) && Number.isFinite(top)) {
+        localStorage.setItem('lv_settings_pos', JSON.stringify({ left, top }));
+      }
+    });
+  }
+
+  D.btnSettings.addEventListener('click', (e)=>{
+    e.stopPropagation();
+    D.settingsPanel.classList.toggle('hidden');
+  });
   D.btnCloseSet.addEventListener('click', ()=>D.settingsPanel.classList.add('hidden'));
+
+  // Click anywhere outside Settings to close (unless locked)
+  document.addEventListener('pointerdown', (e) => {
+    if (settingsLocked) return;
+    if (D.settingsPanel.classList.contains('hidden')) return;
+    if (D.settingsPanel.contains(e.target) || D.btnSettings.contains(e.target)) return;
+    D.settingsPanel.classList.add('hidden');
+  });
 
   document.querySelectorAll('.settings-tab').forEach(tabBtn => {
     tabBtn.addEventListener('click', () => {
