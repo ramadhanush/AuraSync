@@ -710,6 +710,63 @@ const FxEngine = (() => {
   let _lastSub = 0, _lastKick = 0, _lastSnare = 0, _lastHat = 0;
   let _subE = 0, _kickE = 0, _snareE = 0, _hatE = 0;
   let _sSub = 0, _sKick = 0, _sSnare = 0, _sHat = 0;
+  let _pcAudioActive = false, _pcCtx = null, _pcAnalyser = null, _pcStream = null, _pcFreqData = null;
+  let _pcPeak = 0.35, _pcLastBeatAt = 0, _pcOnEnded = null;
+
+  function stopPcAudio() {
+    _pcAudioActive = false;
+    if (_pcStream) {
+      try { _pcStream.getTracks().forEach(tr => tr.stop()); } catch (_) {}
+      _pcStream = null;
+    }
+    if (_pcCtx) {
+      try { _pcCtx.close(); } catch (_) {}
+      _pcCtx = null;
+    }
+    _pcAnalyser = null;
+    _pcFreqData = null;
+  }
+
+  async function startPcAudio(sourceType = 'system', onEnded = null) {
+    stopPcAudio();
+    _pcOnEnded = onEnded;
+    let stream;
+    if (sourceType === 'mic') {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      });
+    } else {
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      stream.getVideoTracks().forEach(tr => tr.stop());
+      if (!stream.getAudioTracks().length) {
+        throw new Error('No audio track captured. Check "Share system audio" or "Share tab audio" in the popup.');
+      }
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctxAudio = new AC();
+    if (ctxAudio.state === 'suspended') await ctxAudio.resume();
+    const src = ctxAudio.createMediaStreamSource(stream);
+    const analyser = ctxAudio.createAnalyser();
+    analyser.fftSize = 1024;
+    analyser.smoothingTimeConstant = 0.72;
+    src.connect(analyser);
+
+    _pcStream = stream;
+    _pcCtx = ctxAudio;
+    _pcAnalyser = analyser;
+    _pcFreqData = new Uint8Array(analyser.frequencyBinCount);
+    _pcPeak = 0.30;
+    _pcAudioActive = true;
+
+    const aTrack = stream.getAudioTracks()[0];
+    if (aTrack) {
+      aTrack.onended = () => {
+        stopPcAudio();
+        if (typeof _pcOnEnded === 'function') _pcOnEnded();
+      };
+    }
+    return true;
+  }
   let _nlOrbitAngle = 0, _nlGridScroll = 0, _terrainZ = 0, _tunnelRoll = 0, _polyRx = 0.4, _polyRy = 0.2;
   let _nlStars = [], _nlTrailStars = [], _nlMeteors = [], _nlElements = [], _nlRipples = [], _nlStreaks = [];
   let _3dTunnelRings = [], _3dTunnelStars = [], _3dRingPts = [], _3dMonoliths = [], _3dRainDrops = [], _3dPuddles = [];
@@ -787,6 +844,41 @@ const FxEngine = (() => {
 
   function _updateBeatBands() {
     const now = performance.now();
+    if (_pcAudioActive && _pcAnalyser && _pcFreqData) {
+      _pcAnalyser.getByteFrequencyData(_pcFreqData);
+      const bandAvg = (lo, hi) => {
+        let sum = 0, n = Math.max(1, hi - lo + 1);
+        for (let i = lo; i <= hi && i < _pcFreqData.length; i++) sum += _pcFreqData[i];
+        return sum / (n * 255);
+      };
+      const subRaw   = bandAvg(1, 3);
+      const kickRaw  = bandAvg(2, 6);
+      const snareRaw = bandAvg(8, 34);
+      const hatRaw   = bandAvg(55, 190);
+      _pcPeak = Math.max(0.22, _pcPeak * 0.996, kickRaw, snareRaw * 0.95);
+      const norm = (v) => Math.min(1.0, v / _pcPeak);
+
+      const subN = norm(subRaw), kickN = norm(kickRaw), snareN = norm(snareRaw), hatN = norm(hatRaw);
+      if (kickN > 0.62 && kickN > _kickE + 0.12 && now - _pcLastBeatAt > 190) {
+        _pcLastBeatAt = now;
+        pulseReactor(0.55);
+        CoronaEngine.pulse(0.35);
+        const cols = _getActiveColors();
+        _nlRipples.push({ r: Math.min(W, H) * 0.05, vr: 3.4, lw: 4.5, alpha: 0.72, col: cols.c1 });
+      }
+      _subE   = Math.max(_subE * 0.92, subN);
+      _kickE  = Math.max(_kickE * 0.88, kickN);
+      _snareE = Math.max(_snareE * 0.85, snareN);
+      _hatE   = Math.max(_hatE * 0.80, hatN);
+
+      _sSub   += (_subE   - _sSub)   * 0.16;
+      _sKick  += (_kickE  - _sKick)  * 0.22;
+      _sSnare += (_snareE - _sSnare) * 0.22;
+      _sHat   += (_hatE   - _sHat)   * 0.24;
+      BgEngine.setBeat(Math.min(1, _sKick * 0.85 + _sSnare * 0.45));
+      return;
+    }
+
     const beatMs = 60000 / Math.max(55, Math.min(180, _noLyricsBpm));
 
     if (now - _lastSub >= beatMs * 2) {
@@ -2417,7 +2509,7 @@ const FxEngine = (() => {
     });
   }
 
-  return { init, draw, triggerWordFX, setEmojiFx, setChoreo, setMode, setConstellationPts, setSpotlight, pulseReactor, setReactorMode, setNoLyricsMode, setNoLyricsStyle, set3DScene, setVibeName, setColorGradient, COLOR_GRADIENTS, getBeatEnergy: () => _beatEnergy, REACTOR_MODES };
+  return { init, draw, triggerWordFX, setEmojiFx, setChoreo, setMode, setConstellationPts, setSpotlight, pulseReactor, setReactorMode, setNoLyricsMode, setNoLyricsStyle, set3DScene, setVibeName, setColorGradient, COLOR_GRADIENTS, getBeatEnergy: () => _beatEnergy, REACTOR_MODES, startPcAudio, stopPcAudio, isPcAudioActive: () => _pcAudioActive };
 })();
 
 /* ─────────────────────────────────────────────────────
@@ -5891,6 +5983,9 @@ const Visualizer = {
     if (coEl) coEl.style.opacity = v ? '1' : '0';
   },
   triggerBeat(i) { if (this.wordUniverse) this.wordUniverse.beat(i); },
+  startPcAudio(src, onEnded) { return FxEngine.startPcAudio(src, onEnded); },
+  stopPcAudio() { FxEngine.stopPcAudio(); },
+  isPcAudioActive() { return FxEngine.isPcAudioActive(); },
   startBeat() {},
   stopBeat() {}
 };

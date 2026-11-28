@@ -44,6 +44,9 @@ const D = {
   btnFS:       document.getElementById('btn-fullscreen'),
   btnSettings: document.getElementById('btn-settings'),
   btnCloseSet: document.getElementById('btn-close-settings'),
+  btnPcAudio:  document.getElementById('btn-pc-audio'),
+  btnMicAudio: document.getElementById('btn-mic-audio'),
+  btnPcHud:    document.getElementById('btn-pc-audio-hud'),
   cidInput:    document.getElementById('client-id-input'),
   authStatus:  document.getElementById('auth-status'),
   setupError:  document.getElementById('setup-error'),
@@ -355,6 +358,7 @@ async function onTrackChange(track) {
 
 /* ═══ Polling ══════════════════════════════════════════ */
 async function poll() {
+  if (Visualizer.isPcAudioActive?.()) return;
   try {
     const track = await Spotify.getCurrentlyPlaying();
 
@@ -794,9 +798,45 @@ function initNav() {
     sessionStorage.setItem('lv_manual_back', '1');
     clearInterval(S.pollTimer);
     cancelAnimationFrame(S.rafId);
+    Visualizer.stopPcAudio?.();
     Visualizer.stopBeat?.();
     showScreen('setup-screen');
   });
+
+  async function togglePcAudio(sourceType = 'system') {
+    if (Visualizer.isPcAudioActive?.()) {
+      Visualizer.stopPcAudio();
+      Visualizer.setNoLyricsMode(false);
+      if (D.btnPcHud) D.btnPcHud.style.opacity = '';
+      poll();
+      return;
+    }
+    try {
+      await Visualizer.startPcAudio(sourceType, () => {
+        Visualizer.setNoLyricsMode(false);
+        if (D.btnPcHud) D.btnPcHud.style.opacity = '';
+        poll();
+      });
+      S.track = null;
+      S.lyrics = null;
+      S.flatWords = [];
+      D.idleState.classList.remove('active');
+      D.noLyrics.classList.remove('active');
+      if (D.albumArt) D.albumArt.src = '';
+      if (D.trackName) D.trackName.textContent = sourceType === 'mic' ? '🎙️ Live Mic / Line-In' : '🎧 Live PC Audio';
+      if (D.artistName) D.artistName.textContent = 'Backup Audio-Reactive Mode';
+      if (D.srcBadge) D.srcBadge.textContent = '🎧 PC Audio Live';
+      if (D.btnPcHud) D.btnPcHud.style.opacity = '1';
+      Visualizer.setNoLyricsMode(true, S.settings.theme === 'auto' ? 'dreamy' : S.settings.theme);
+      applySettings();
+    } catch (e) {
+      const p = D.idleState?.querySelector('p');
+      if (p) p.textContent = e?.message || 'Could not capture PC audio';
+    }
+  }
+  D.btnPcAudio?.addEventListener('click', () => togglePcAudio('system'));
+  D.btnMicAudio?.addEventListener('click', () => togglePcAudio('mic'));
+  D.btnPcHud?.addEventListener('click', () => togglePcAudio('system'));
 
   D.btnFS.addEventListener('click', ()=>{
     if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{});

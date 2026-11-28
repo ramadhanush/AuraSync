@@ -136,6 +136,7 @@
           <button id="sync-p250" class="sync-btn" title="+250ms">+250</button>
         </div>
       </div>
+      <button id="btn-pc-audio-hud" title="PC Audio Backup Mode">🎧</button>
       <button id="btn-settings" title="Settings">⚙</button>
       <button id="btn-fullscreen" title="Fullscreen (F)">⛶</button>
       <button id="btn-back" title="Back">←</button>
@@ -164,6 +165,13 @@
   <div id="idle-state">
     <div class="idle-pulse"></div>
     <p>Play something on Spotify…</p>
+    <div id="audio-backup-wrap" style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;justify-content:center;">
+      <button id="btn-pc-audio" type="button" class="btn-primary" style="padding:10px 18px;font-size:0.88rem;">🎧 Capture PC Audio (Backup)</button>
+      <button id="btn-mic-audio" type="button" class="btn-secondary" style="padding:10px 16px;font-size:0.88rem;">🎙️ Mic / Line-In</button>
+    </div>
+    <p id="audio-backup-hint" style="font-size:0.76rem;opacity:0.62;margin-top:8px;max-width:420px;text-align:center;">
+      In the popup, choose <b>Entire Screen</b> (or a tab) and check <b>Share system audio</b>.
+    </p>
   </div>
 
   <!-- Settings panel -->
