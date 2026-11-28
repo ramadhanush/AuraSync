@@ -4186,7 +4186,7 @@ const ThreeEngine = (() => {
 
     const data = new Float32Array(AMOUNT * 4);
     for (let i = 0; i < AMOUNT; i++) {
-      const r = (0.4 + Math.random() * 0.6) * 5.5;
+      const r = (0.4 + Math.random() * 0.6) * 12.0;
       const phi = (Math.random() - 0.5) * Math.PI;
       const theta = Math.random() * Math.PI * 2;
       data[i * 4]     = r * Math.cos(theta) * Math.cos(phi);
@@ -4325,7 +4325,7 @@ const ThreeEngine = (() => {
           float life = posInfo.a - dieSpeed;
           if (life < 0.0) {
             vec4 defInfo = texture2D(textureDefaultPosition, uv);
-            pos = defInfo.xyz * (0.52 + 0.08 * sin(time * 1.2)) * radius + followPos;
+            pos = defInfo.xyz * (0.48 + 0.06 * sin(time * 1.2)) * radius + followPos;
             life = 0.7 + fract(defInfo.w * 21.4131 + time * 0.15);
           } else {
             vec3 delta = followPos - pos;
@@ -5205,7 +5205,7 @@ const ThreeEngine = (() => {
         tile.sideMat.color.lerp(tgtSide, 0.14);
       }
     } else if (mode === 'particle_love_3d') {
-      camera.position.set(0, 0.3, 11.5);
+      camera.position.set(0, 0.3, 8.5);
       camera.lookAt(0, 0, -2.5);
       camera.rotation.z = 0;
 
@@ -5229,9 +5229,9 @@ const ThreeEngine = (() => {
       _plPosMat.uniforms.speed.value = 0.014 + kick * 0.006 + snare * 0.004;
       _plPosMat.uniforms.radius.value = 0.9 + sub * 0.06 + kick * 0.03;
       _plPosMat.uniforms.followPos.value.set(
-        Math.sin(t * 0.1) * 1.2,
-        Math.cos(t * 0.14) * 0.6,
-        Math.sin(t * 0.08) * 0.8
+        Math.sin(t * 0.1) * 4.5,
+        Math.cos(t * 0.14) * 2.5,
+        Math.sin(t * 0.08) * 3.0
       );
       renderer.setRenderTarget(nextRT);
       renderer.render(_plSimScene, _plSimCam);
