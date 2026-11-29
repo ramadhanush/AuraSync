@@ -374,6 +374,7 @@ async function poll() {
     const track = await Spotify.getCurrentlyPlaying();
 
     if (!track || track.authError) {
+      Visualizer.setPlayingState?.(false);
       const p = D.idleState.querySelector('p');
       if (p) {
         p.textContent = track?.status === 403
@@ -389,6 +390,7 @@ async function poll() {
     }
 
     if (track.apiError) {
+      Visualizer.setPlayingState?.(false);
       const p = D.idleState.querySelector('p');
       const waitMsg = track.retryAfter ? ` — retrying in ${track.retryAfter}s` : '';
       if (p) p.textContent = `Spotify API Error (${track.status}): ${track.message || 'Rate limited or unavailable'}${waitMsg}`;
@@ -401,6 +403,7 @@ async function poll() {
     }
 
     if (track.idle || !track.trackId) {
+      Visualizer.setPlayingState?.(false);
       const p = D.idleState.querySelector('p');
       if (p) p.textContent = 'Play something on Spotify…';
       D.idleState.classList.add('active');
@@ -411,6 +414,7 @@ async function poll() {
     }
 
     D.idleState.classList.remove('active');
+    Visualizer.setPlayingState?.(!!track.isPlaying);
 
     const isNew = !S.track || track.trackId !== S.track.trackId;
     if (isNew) {
@@ -1009,6 +1013,7 @@ function initNav() {
       S.lyrics = null;
       S.flatWords = [];
       D.idleState.classList.remove('active');
+    Visualizer.setPlayingState?.(!!track.isPlaying);
       D.noLyrics.classList.remove('active');
       if (D.albumArt) D.albumArt.src = '';
       if (D.trackName) D.trackName.textContent = sourceType === 'mic' ? '🎙️ Live Mic / Line-In' : '🎧 Live PC Audio';

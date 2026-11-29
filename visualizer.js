@@ -710,6 +710,8 @@ const FxEngine = (() => {
   let _lastSub = 0, _lastKick = 0, _lastSnare = 0, _lastHat = 0;
   let _subE = 0, _kickE = 0, _snareE = 0, _hatE = 0;
   let _sSub = 0, _sKick = 0, _sSnare = 0, _sHat = 0;
+  let _isPlaying = false, _playActivity = 0.15;
+  function setPlayingState(playing) { _isPlaying = !!playing; }
   let _pcAudioActive = false, _pcCtx = null, _pcAnalyser = null, _pcStream = null, _pcFreqData = null;
   let _pcPeak = 0.35, _pcLastBeatAt = 0, _pcOnEnded = null;
 
@@ -932,71 +934,78 @@ const FxEngine = (() => {
       const kickRaw  = bandAvg(2, 6);
       const snareRaw = bandAvg(8, 34);
       const hatRaw   = bandAvg(55, 190);
+      const hasSignal = Math.max(subRaw, kickRaw, snareRaw) > 0.015;
+      _playActivity += ((hasSignal ? 1.0 : 0.06) - _playActivity) * 0.04;
       _pcPeak = Math.max(0.22, _pcPeak * 0.996, kickRaw, snareRaw * 0.95);
       const norm = (v) => Math.min(1.0, v / _pcPeak);
 
       const subN = norm(subRaw), kickN = norm(kickRaw), snareN = norm(snareRaw), hatN = norm(hatRaw);
-      if (kickN > 0.62 && kickN > _kickE + 0.12 && now - _pcLastBeatAt > 190) {
+      if (hasSignal && kickN > 0.60 && kickN > _kickE + 0.10 && now - _pcLastBeatAt > 180) {
         _pcLastBeatAt = now;
-        pulseReactor(0.55);
-        CoronaEngine.pulse(0.35);
+        pulseReactor(0.62);
+        CoronaEngine.pulse(0.38);
         const cols = _getActiveColors();
-        _nlRipples.push({ r: Math.min(W, H) * 0.05, vr: 3.4, lw: 4.5, alpha: 0.72, col: cols.c1 });
+        _nlRipples.push({ r: Math.min(W, H) * 0.05, vr: 3.6, lw: 4.5, alpha: 0.78, col: cols.c1 });
       }
-      _subE   = Math.max(_subE * 0.92, subN);
-      _kickE  = Math.max(_kickE * 0.88, kickN);
-      _snareE = Math.max(_snareE * 0.85, snareN);
-      _hatE   = Math.max(_hatE * 0.80, hatN);
+      _subE   = Math.max(_subE * 0.92, hasSignal ? subN : 0);
+      _kickE  = Math.max(_kickE * 0.88, hasSignal ? kickN : 0);
+      _snareE = Math.max(_snareE * 0.85, hasSignal ? snareN : 0);
+      _hatE   = Math.max(_hatE * 0.80, hasSignal ? hatN : 0);
 
-      _sSub   += (_subE   - _sSub)   * 0.16;
-      _sKick  += (_kickE  - _sKick)  * 0.22;
-      _sSnare += (_snareE - _sSnare) * 0.22;
-      _sHat   += (_hatE   - _sHat)   * 0.24;
-      BgEngine.setBeat(Math.min(1, _sKick * 0.85 + _sSnare * 0.45));
+      _sSub   += (_subE   - _sSub)   * 0.18;
+      _sKick  += (_kickE  - _sKick)  * 0.24;
+      _sSnare += (_snareE - _sSnare) * 0.24;
+      _sHat   += (_hatE   - _sHat)   * 0.26;
+      BgEngine.setBeat(Math.min(1, (_sKick * 0.88 + _sSnare * 0.48) * _playActivity));
+      BgEngine.setPace(0.06 + 0.94 * _playActivity);
       return;
     }
 
+    _playActivity += ((_isPlaying ? 1.0 : 0.06) - _playActivity) * 0.035;
+    BgEngine.setPace(0.06 + 0.94 * _playActivity);
     const beatMs = 60000 / Math.max(55, Math.min(180, _noLyricsBpm));
 
-    if (now - _lastSub >= beatMs * 2) {
-      _lastSub = now;
-      _subE = 1.0;
-    }
-    if (now - _lastKick >= beatMs) {
-      _lastKick = now;
-      _kickE = 1.0;
-      if (_noLyricsActive) {
-        pulseReactor(0.62);
-        const cols = _getActiveColors();
-        _nlRipples.push({ r: Math.min(W, H) * 0.05, vr: 3.4, lw: 4.5, alpha: 0.72, col: cols.c1 });
+    if (_playActivity > 0.25) {
+      if (now - _lastSub >= beatMs * 2) {
+        _lastSub = now;
+        _subE = 1.0;
       }
-    }
-    if (now - _lastSnare >= beatMs * 0.5) {
-      _lastSnare = now;
-      if ((Math.floor(now / (beatMs * 0.5)) % 2) === 1) {
-        _snareE = 0.88;
+      if (now - _lastKick >= beatMs) {
+        _lastKick = now;
+        _kickE = 1.0;
         if (_noLyricsActive) {
-          pulseReactor(0.32);
+          pulseReactor(0.62);
           const cols = _getActiveColors();
-          _nlRipples.push({ r: Math.min(W, H) * 0.04, vr: 2.6, lw: 3.0, alpha: 0.55, col: cols.c2 });
-          if (_nlMeteors.length < 6) {
-            const fromLeft = Math.random() > 0.5;
-            _nlMeteors.push({
-              x: fromLeft ? Math.random() * W * 0.45 : W * (0.55 + Math.random() * 0.45),
-              y: Math.random() * H * 0.35,
-              vx: (fromLeft ? 1 : -1) * (8 + Math.random() * 6),
-              vy: 3.5 + Math.random() * 4,
-              len: 10 + Math.random() * 8,
-              life: 1.0,
-              col: Math.random() > 0.5 ? cols.c1 : cols.c3
-            });
+          _nlRipples.push({ r: Math.min(W, H) * 0.05, vr: 3.4, lw: 4.5, alpha: 0.72, col: cols.c1 });
+        }
+      }
+      if (now - _lastSnare >= beatMs * 0.5) {
+        _lastSnare = now;
+        if ((Math.floor(now / (beatMs * 0.5)) % 2) === 1) {
+          _snareE = 0.88;
+          if (_noLyricsActive) {
+            pulseReactor(0.32);
+            const cols = _getActiveColors();
+            _nlRipples.push({ r: Math.min(W, H) * 0.04, vr: 2.6, lw: 3.0, alpha: 0.55, col: cols.c2 });
+            if (_nlMeteors.length < 6) {
+              const fromLeft = Math.random() > 0.5;
+              _nlMeteors.push({
+                x: fromLeft ? Math.random() * W * 0.45 : W * (0.55 + Math.random() * 0.45),
+                y: Math.random() * H * 0.35,
+                vx: (fromLeft ? 1 : -1) * (8 + Math.random() * 6),
+                vy: 3.5 + Math.random() * 4,
+                len: 10 + Math.random() * 8,
+                life: 1.0,
+                col: Math.random() > 0.5 ? cols.c1 : cols.c3
+              });
+            }
           }
         }
       }
-    }
-    if (now - _lastHat >= beatMs * 0.25) {
-      _lastHat = now;
-      _hatE = 0.68;
+      if (now - _lastHat >= beatMs * 0.25) {
+        _lastHat = now;
+        _hatE = 0.68;
+      }
     }
 
     _subE   *= 0.94;
@@ -1004,10 +1013,11 @@ const FxEngine = (() => {
     _snareE *= 0.87;
     _hatE   *= 0.82;
 
-    _sSub   += (_subE   - _sSub)   * 0.10;
-    _sKick  += (_kickE  - _sKick)  * 0.14;
-    _sSnare += (_snareE - _sSnare) * 0.16;
-    _sHat   += (_hatE   - _sHat)   * 0.18;
+    _sSub   += (_subE   - _sSub)   * 0.12;
+    _sKick  += (_kickE  - _sKick)  * 0.16;
+    _sSnare += (_snareE - _sSnare) * 0.18;
+    _sHat   += (_hatE   - _sHat)   * 0.20;
+    BgEngine.setBeat(Math.min(1, (_sKick * 0.88 + _sSnare * 0.48) * _playActivity));
   }
 
   function _ensure3DPools() {
@@ -1467,15 +1477,15 @@ const FxEngine = (() => {
       ctx.globalAlpha = Math.min(1, 0.22 + tw * 0.45 + _sHat * 0.38);
       ctx.fillStyle = col;
       ctx.beginPath();
-      ctx.arc(sx, sy, s.r * (0.85 + _sHat * 0.45), 0, Math.PI * 2);
+      ctx.arc(sx, sy, s.r * (0.85 + _sHat * 0.85), 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Curved star trails around celestial pole (Kick drives trail length & speed)
+    // Curved star trails around celestial pole (Kick drives trail length & speed, rests when paused)
     const cx = W * 0.5, cy = H * 0.46;
     const maxR = Math.hypot(W, H) * 0.56;
-    _nlOrbitAngle += 0.0022 + _sKick * 0.0075;
-    const trailSpan = 0.065 + _sKick * 0.19 + _sSub * 0.05;
+    _nlOrbitAngle += (0.0005 + _sKick * 0.011 + _sSub * 0.003) * _playActivity;
+    const trailSpan = 0.04 + (_sKick * 0.28 + _sSub * 0.08) * _playActivity;
     const trailCount = lowEnd ? 40 : _nlTrailStars.length;
     ctx.lineCap = 'round';
     for (let i = 0; i < trailCount; i++) {
@@ -2552,7 +2562,7 @@ const FxEngine = (() => {
   }
 
   function draw() {
-    _t++;
+    _t += 0.06 + 0.94 * _playActivity;
     ctx.clearRect(0, 0, W, H);
     _updateBeatBands();
     _drawAmbient(_t * 0.016);
@@ -2589,7 +2599,7 @@ const FxEngine = (() => {
     });
   }
 
-  return { init, draw, triggerWordFX, setEmojiFx, setChoreo, setMode, setConstellationPts, setSpotlight, pulseReactor, setReactorMode, setNoLyricsMode, setNoLyricsStyle, set3DScene, setVibeName, setColorGradient, COLOR_GRADIENTS, getBeatEnergy: () => _beatEnergy, REACTOR_MODES, startPcAudio, stopPcAudio, isPcAudioActive: () => _pcAudioActive, recordPcAudioWav };
+  return { init, draw, triggerWordFX, setEmojiFx, setChoreo, setMode, setConstellationPts, setSpotlight, pulseReactor, setReactorMode, setNoLyricsMode, setNoLyricsStyle, set3DScene, setVibeName, setColorGradient, setPlayingState, COLOR_GRADIENTS, getBeatEnergy: () => _beatEnergy, REACTOR_MODES, startPcAudio, stopPcAudio, isPcAudioActive: () => _pcAudioActive, recordPcAudioWav };
 })();
 
 /* ─────────────────────────────────────────────────────
@@ -2612,7 +2622,7 @@ const CoronaEngine = (() => {
   }
 
   function draw() {
-    _t++;
+    _t += 0.06 + 0.94 * _playActivity;
     _intensity *= 0.93;
     ctx.clearRect(0, 0, W, H);
     if (_intensity < 0.01) return;
@@ -5859,8 +5869,8 @@ const ThreeEngine = (() => {
 
       _plPosMat.uniforms.texturePosition.value = prevRT.texture;
       _plPosMat.uniforms.time.value = t;
-      _plPosMat.uniforms.speed.value = 0.014 + kick * 0.006 + snare * 0.004;
-      _plPosMat.uniforms.radius.value = 0.9 + sub * 0.06 + kick * 0.03;
+      _plPosMat.uniforms.speed.value = 0.003 + (0.015 + kick * 0.032 + snare * 0.018) * _playActivity;
+      _plPosMat.uniforms.radius.value = 0.9 + (sub * 0.22 + kick * 0.15) * _playActivity;
       _plPosMat.uniforms.followPos.value.set(
         Math.sin(t * 0.1) * 4.5,
         Math.cos(t * 0.14) * 2.5,
@@ -5874,7 +5884,7 @@ const ThreeEngine = (() => {
       _plMat.uniforms.color1.value.setHex(c1);
       _plMat.uniforms.color2.value.setHex(c2);
       _plMat.uniforms.uAlpha.value = noLyrics ? 1.0 : 0.88;
-      _plMat.uniforms.uBeat.value = Math.min(1.0, kick * 0.15 + snare * 0.1);
+      _plMat.uniforms.uBeat.value = Math.min(1.0, (kick * 0.72 + snare * 0.45) * _playActivity);
       _plPoints.rotation.y = t * 0.018;
     } else if (mode === 'aurelia_3d') {
       camera.position.set(Math.sin(t * 0.18) * 0.45, 0.25 + Math.cos(t * 0.22) * 0.25, 7.6);
@@ -6102,6 +6112,7 @@ const Visualizer = {
     if (coEl) coEl.style.opacity = v ? '1' : '0';
   },
   triggerBeat(i) { if (this.wordUniverse) this.wordUniverse.beat(i); },
+  setPlayingState(p) { FxEngine.setPlayingState(p); },
   startPcAudio(src, onEnded) { return FxEngine.startPcAudio(src, onEnded); },
   stopPcAudio() { FxEngine.stopPcAudio(); },
   isPcAudioActive() { return FxEngine.isPcAudioActive(); },
