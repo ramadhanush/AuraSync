@@ -1361,7 +1361,7 @@ const FxEngine = (() => {
       ThreeEngine.render({
         t, mode, cols: _getActiveColors(),
         sub: _sSub, kick: Math.max(_sKick, _beatEnergy * 0.85), snare: Math.max(_sSnare, _beatEnergy * 0.65), hat: _sHat,
-        noLyrics: _noLyricsActive
+        noLyrics: _noLyricsActive, activity: _playActivity
       });
       return;
     }
@@ -5601,6 +5601,7 @@ const ThreeEngine = (() => {
   function render(st) {
     if (!_ready) return;
     const { t, mode, cols, sub, kick, snare, hat, noLyrics } = st;
+    const activity = st.activity ?? 1;
     if (mode === 'off') {
       if (_curMode !== 'off') {
         renderer.clear();
@@ -5869,8 +5870,8 @@ const ThreeEngine = (() => {
 
       _plPosMat.uniforms.texturePosition.value = prevRT.texture;
       _plPosMat.uniforms.time.value = t;
-      _plPosMat.uniforms.speed.value = 0.003 + (0.015 + kick * 0.032 + snare * 0.018) * _playActivity;
-      _plPosMat.uniforms.radius.value = 0.9 + (sub * 0.22 + kick * 0.15) * _playActivity;
+      _plPosMat.uniforms.speed.value = 0.003 + (0.015 + kick * 0.032 + snare * 0.018) * activity;
+      _plPosMat.uniforms.radius.value = 0.9 + (sub * 0.22 + kick * 0.15) * activity;
       _plPosMat.uniforms.followPos.value.set(
         Math.sin(t * 0.1) * 4.5,
         Math.cos(t * 0.14) * 2.5,
@@ -5884,7 +5885,7 @@ const ThreeEngine = (() => {
       _plMat.uniforms.color1.value.setHex(c1);
       _plMat.uniforms.color2.value.setHex(c2);
       _plMat.uniforms.uAlpha.value = noLyrics ? 1.0 : 0.88;
-      _plMat.uniforms.uBeat.value = Math.min(1.0, (kick * 0.72 + snare * 0.45) * _playActivity);
+      _plMat.uniforms.uBeat.value = Math.min(1.0, (kick * 0.72 + snare * 0.45) * activity);
       _plPoints.rotation.y = t * 0.018;
     } else if (mode === 'aurelia_3d') {
       camera.position.set(Math.sin(t * 0.18) * 0.45, 0.25 + Math.cos(t * 0.22) * 0.25, 7.6);
