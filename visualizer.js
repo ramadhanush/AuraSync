@@ -2840,8 +2840,8 @@ class WordUniverse {
       wo.update(dist, t, W, H, bs, show, effSize, this.motion, choreo, this.seed, paceFactor, activeLineIdx, activeVisualRow, this._smoothAi);
     }
 
-    // Gentle damped separation for visible words (skip grid & exact 3D-surface choreos)
-    if (choreo !== 'ig_story' && choreo !== 'sphere_globe_3d' && choreo !== 'helix_spiral_3d' && choreo !== 'carousel_ring_3d') {
+    // Gentle damped separation for visible words (skip grid, flowing horizontal lines & exact 3D-surface choreos)
+    if (choreo !== 'ig_story' && choreo !== 'wave_ribbon' && choreo !== 'karaoke_sweep' && choreo !== 'horizon_glide' && choreo !== 'sphere_globe_3d' && choreo !== 'helix_spiral_3d' && choreo !== 'carousel_ring_3d' && choreo !== 'plain_sight_3d') {
       const vis = [];
       for (let i = 0; i < this.words.length; i++) {
         const w = this.words[i];
@@ -2885,9 +2885,9 @@ class WordUniverse {
       }
       for (let i = 0; i < vis.length; i++) {
         const w = vis[i];
-        if (w.idx === ai) continue;
-        w.x = Math.max(70, Math.min(W - 70, w.x));
-        w.y = Math.max(75, Math.min(H - 75, w.y));
+        if (w.idx === ai || w.alpha < 0.22) continue;
+        w.x = Math.max(85, Math.min(W - 85, w.x));
+        w.y = Math.max(80, Math.min(H - 80, w.y));
       }
     }
 
@@ -3020,23 +3020,28 @@ class WordObj {
 
     /* ── 3. WAVE RIBBON (Chill / Lo-Fi / R&B) ─────────────── */
     else if (choreo === 'wave_ribbon') {
-      const xOffset = dist * (W * 0.16);
-      const waveY = H * 0.5 + Math.sin(tf * 1.2 + dist * 0.8 + this._ph * 0.2) * (H * 0.14);
-      if (Math.abs(dist) <= 5) {
-        tx = W * 0.5 + xOffset;
-        ty = waveY;
+      const spacingX = Math.max(W * 0.18, Math.min(W * 0.24, baseSize * 2.4));
+      const wavePhase = tf * 1.15 + sDist * 0.62;
+      tx = W * 0.5 + sDist * spacingX;
+      ty = H * 0.5 + Math.sin(wavePhase) * (H * 0.105);
+      if (Math.abs(sDist) <= 4.8) {
         if (dist === 0) {
-          tSz = baseSize * 0.92 * beatScale;
-          tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.11;
+          tSz = baseSize * 0.88 * beatScale;
+          tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.13;
         } else {
-          const proximity = 1 - Math.abs(dist) / 5.5;
-          tSz = baseSize * (0.2 + proximity * 0.35);
-          tAlpha = proximity * 0.75;
-          tBlur = Math.abs(dist) > 2 ? 1 : 0;
+          const edgeFade = Math.max(0, Math.min(1, 1 - Math.max(0, Math.abs(sDist) - 2.3) / 1.9));
+          const prox = Math.max(0, 1 - Math.abs(sDist) / 4.8);
+          tSz = baseSize * (0.24 + prox * 0.24);
+          tAlpha = edgeFade * (0.35 + prox * 0.48);
+          tBlur = Math.abs(sDist) > 2.4 ? 0.8 : 0;
           tGlow = dist === 1 ? 0.25 : 0;
-          tRot = Math.cos(tf * 1.2 + dist * 0.8) * 6;
-          sk = 0.09;
+          tRot = Math.cos(wavePhase) * 4.5;
+          sk = 0.11;
         }
+      } else {
+        tAlpha = 0;
+        tSz = baseSize * 0.24;
+        sk = 0.11;
       }
     }
 
@@ -3137,36 +3142,47 @@ class WordObj {
 
     /* ── 9. KARAOKE SWEEP (Clean, zero-shake horizontal phrase) ─ */
     else if (choreo === 'karaoke_sweep') {
-      if (Math.abs(dist) <= 3) {
-        const spacingX = Math.max(W * 0.19, Math.min(W * 0.25, baseSize * 2.5));
-        tx = W / 2 + dist * spacingX;
-        ty = H * 0.5;
+      const spacingX = Math.max(W * 0.19, Math.min(W * 0.25, baseSize * 2.5));
+      tx = W / 2 + sDist * spacingX;
+      ty = H * 0.5;
+      if (Math.abs(sDist) <= 3.8) {
+        const edgeFade = Math.max(0, Math.min(1, 1 - Math.max(0, Math.abs(sDist) - 2.1) / 1.4));
         if (dist === 0) {
           tSz = Math.min(baseSize * 0.72, W * 0.095);
-          tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.14;
+          tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.15;
         } else {
-          tSz = Math.min(baseSize * 0.48, W * 0.07);
-          tAlpha = dist < 0 ? 0.65 : 0.28;
-          tBlur = 0; tGlow = dist < 0 ? 0.2 : 0; tRot = 0; sk = 0.14;
+          tSz = Math.min(baseSize * 0.46, W * 0.07);
+          tAlpha = (dist < 0 ? 0.65 : 0.32) * edgeFade;
+          tBlur = 0; tGlow = dist < 0 ? 0.2 : 0; tRot = 0; sk = 0.15;
         }
+      } else {
+        tAlpha = 0;
+        tSz = Math.min(baseSize * 0.42, W * 0.065);
+        sk = 0.15;
       }
     }
 
     /* ── 10. HORIZON GLIDE (Calm 3-lane cloud drift) ──────── */
     else if (choreo === 'horizon_glide') {
-      if (Math.abs(dist) <= 6) {
-        const lane = (this.idx % 3) - 1; // -1, 0, +1
-        tx = W * 0.5 + dist * (W * 0.135);
-        ty = H * 0.5 + (dist === 0 ? 0 : lane * H * 0.14);
+      const lane = (this.idx % 3) - 1; // -1, 0, +1
+      const spacingX = Math.max(W * 0.14, Math.min(W * 0.19, baseSize * 1.9));
+      tx = W * 0.5 + sDist * spacingX;
+      ty = H * 0.5 + (dist === 0 ? 0 : lane * H * 0.14);
+      if (Math.abs(sDist) <= 5.2) {
+        const edgeFade = Math.max(0, Math.min(1, 1 - Math.max(0, Math.abs(sDist) - 2.6) / 2.0));
         if (dist === 0) {
           tSz = baseSize * 0.72;
-          tAlpha = 1; tBlur = 0; tGlow = 0.9; tRot = 0; sk = 0.09;
+          tAlpha = 1; tBlur = 0; tGlow = 0.9; tRot = 0; sk = 0.11;
         } else {
-          const prox = 1 - Math.abs(dist) / 7;
+          const prox = Math.max(0, 1 - Math.abs(sDist) / 5.2);
           tSz = baseSize * (0.28 + prox * 0.22);
-          tAlpha = prox * 0.65;
-          tBlur = Math.abs(dist) > 3 ? 1 : 0; tGlow = 0; tRot = 0; sk = 0.07;
+          tAlpha = edgeFade * (0.25 + prox * 0.45);
+          tBlur = Math.abs(sDist) > 3 ? 0.8 : 0; tGlow = 0; tRot = 0; sk = 0.09;
         }
+      } else {
+        tAlpha = 0;
+        tSz = baseSize * 0.28;
+        sk = 0.09;
       }
     }
 
@@ -3337,7 +3353,8 @@ class WordObj {
 
     // Same-line readability guarantee: keep all words in the current line
     // crisp, unblurred, and easy to read across every animation!
-    if (sameLine && dist !== 0 && choreo !== 'ig_story' && choreo !== 'plain_sight_3d') {
+    const onScreen = tx > 24 && tx < W - 24;
+    if (sameLine && dist !== 0 && onScreen && choreo !== 'ig_story' && choreo !== 'plain_sight_3d') {
       tBlur = 0;
       if (dist < 0) {
         tAlpha = Math.max(tAlpha, 0.80);
