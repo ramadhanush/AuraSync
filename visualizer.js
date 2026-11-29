@@ -1434,14 +1434,17 @@ const FxEngine = (() => {
   }
 
   function _drawStarlightTrails(t, cols, lowEnd) {
-    // Simple deep night sky backdrop with subtle Milky Way tint reacting to Sub-Bass
-    const skyG = ctx.createRadialGradient(W * 0.5, H * 0.42, 0, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
-    skyG.addColorStop(0, cols.sky[1]);
-    skyG.addColorStop(0.55, cols.sky[0]);
-    skyG.addColorStop(1, cols.sky[2]);
-    ctx.fillStyle = skyG;
-    ctx.globalAlpha = 0.86;
-    ctx.fillRect(0, 0, W, H);
+    // Only draw opaque sky backdrop if no 3D scene is active underneath
+    const has3D = typeof ThreeEngine !== 'undefined' && ThreeEngine.isReady() && _scene3D !== 'off';
+    if (!has3D) {
+      const skyG = ctx.createRadialGradient(W * 0.5, H * 0.42, 0, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+      skyG.addColorStop(0, cols.sky[1]);
+      skyG.addColorStop(0.55, cols.sky[0]);
+      skyG.addColorStop(1, cols.sky[2]);
+      ctx.fillStyle = skyG;
+      ctx.globalAlpha = 0.86;
+      ctx.fillRect(0, 0, W, H);
+    }
 
     // Subtle colored night-sky nebula glow (Sub-Bass)
     ctx.globalCompositeOperation = 'screen';
@@ -4791,12 +4794,12 @@ const ThreeEngine = (() => {
   // Adapted from edankwan/The-Spirit (MIT License, Copyright (c) 2015 Edan Kwan)
   function _buildParticleLoveGroup() {
     const g = new THREE.Group();
-    const SIZE = 96; // ~9,216 GPU-simulated curl-noise particles (edankwan/The-Spirit)
+    const SIZE = 128; // 16,384 GPU-simulated curl-noise particles (edankwan/The-Spirit)
     const AMOUNT = SIZE * SIZE;
 
     const data = new Float32Array(AMOUNT * 4);
     for (let i = 0; i < AMOUNT; i++) {
-      const r = (0.4 + Math.random() * 0.6) * 12.0;
+      const r = (0.4 + Math.random() * 0.6) * 8.5;
       const phi = (Math.random() - 0.5) * Math.PI;
       const theta = Math.random() * Math.PI * 2;
       data[i * 4]     = r * Math.cos(theta) * Math.cos(phi);
@@ -4978,8 +4981,8 @@ const ThreeEngine = (() => {
           vec4 mv = modelViewMatrix * vec4(posInfo.xyz, 1.0);
           vLife = posInfo.w;
           float lifeScale = smoothstep(0.0, 0.3, posInfo.w) * (0.7 + 0.3 * sin(posInfo.w * 3.14159));
-          float sz = (32.0 + uBeat * 8.0) / max(1.0, length(mv.xyz)) * uPixelRatio * lifeScale;
-          gl_PointSize = clamp(sz, 1.0 * uPixelRatio, 5.0 * uPixelRatio);
+          float sz = (52.0 + uBeat * 14.0) / max(1.0, length(mv.xyz)) * uPixelRatio * lifeScale;
+          gl_PointSize = clamp(sz, 1.6 * uPixelRatio, 7.5 * uPixelRatio);
           gl_Position = projectionMatrix * mv;
         }
       `,
