@@ -30,7 +30,8 @@ const S = {
     colorGradient: 'auto',
     scene3D: 'auto',
     emojiFx: true,
-    autoWordSize: true
+    autoWordSize: true,
+    lyricsEnabled: true
   }
 };
 
@@ -187,7 +188,15 @@ function applySettings(reapplyVibe = false) {
     Visualizer.wordUniverse.showAll  = showAll;
     Visualizer.wordUniverse._layoutBookRows?.();
   }
-  D.singBar.classList.toggle('hidden', !singBar || S.lyrics?.type !== 'synced');
+  const lyricsOn = S.settings.lyricsEnabled !== false;
+  const wuEl = document.getElementById('word-universe');
+  if (wuEl) wuEl.style.display = lyricsOn ? '' : 'none';
+  if (!lyricsOn) {
+    Visualizer.setNoLyricsMode(true, S.settings.theme !== 'auto' ? S.settings.theme : _detectedVibe);
+  } else if (S.lyrics?.type === 'synced') {
+    Visualizer.setNoLyricsMode(false);
+  }
+  D.singBar.classList.toggle('hidden', !lyricsOn || !singBar || S.lyrics?.type !== 'synced');
   D.coverBackdrop.style.opacity = bgEnabled ? '0.16' : '0';
   D.viz.classList.toggle('controls-pinned', !!keepControlsOpen);
   if (keepControlsOpen) D.playerDock.classList.remove('collapsed');
@@ -223,6 +232,8 @@ function loadSettings() {
   if (D.scene3DSelect) D.scene3DSelect.value = S.settings.scene3D || 'auto';
   if (D.emojiFxToggle) D.emojiFxToggle.checked = S.settings.emojiFx !== false;
   if (D.autoSizeToggle) D.autoSizeToggle.checked = S.settings.autoWordSize !== false;
+  const lyricsToggle = document.getElementById('lyrics-enabled-toggle');
+  if (lyricsToggle) lyricsToggle.checked = S.settings.lyricsEnabled !== false;
   const savedSync = localStorage.getItem('lv_sync');
   S.syncOffsetMs = savedSync !== null ? Number(savedSync) : 250;
   D.syncLabel.textContent = (S.syncOffsetMs > 0 ? '+' : '') + S.syncOffsetMs + 'ms';
@@ -314,9 +325,9 @@ async function onTrackChange(track) {
       const posSec = estimatedMs() / 1000 + S.syncOffsetMs / 1000;
       Visualizer.wordUniverse.update(posSec);
       Visualizer.wordUniverse.render();
-      Visualizer.setNoLyricsMode(false);
+      Visualizer.setNoLyricsMode(S.settings.lyricsEnabled === false, _detectedVibe);
       D.noLyrics.classList.remove('active');
-      D.singBar.classList.toggle('hidden', !S.settings.singBar);
+      D.singBar.classList.toggle('hidden', S.settings.lyricsEnabled === false || !S.settings.singBar);
     } else {
       S.flatWords = [];
       Visualizer.wordUniverse.load([]);
@@ -806,6 +817,13 @@ function initSettings() {
   if (D.autoSizeToggle) {
     D.autoSizeToggle.addEventListener('change', ()=>{
       S.settings.autoWordSize = D.autoSizeToggle.checked;
+      applySettings(false); saveSettings();
+    });
+  }
+  const lyricsToggleEl = document.getElementById('lyrics-enabled-toggle');
+  if (lyricsToggleEl) {
+    lyricsToggleEl.addEventListener('change', ()=>{
+      S.settings.lyricsEnabled = lyricsToggleEl.checked;
       applySettings(false); saveSettings();
     });
   }
