@@ -2834,6 +2834,25 @@ class WordUniverse {
       }
     }
 
+    if (ai >= 0 && (choreo === 'wave_ribbon' || choreo === 'karaoke_sweep' || choreo === 'horizon_glide')) {
+      const gap = Math.max(30, effSize * 0.45);
+      const estHw = (idx) => {
+        const w = this.words[idx];
+        const d = Math.abs(idx - ai);
+        const sz = d === 0 ? effSize * 0.88 : effSize * Math.max(0.26, 0.46 - d * 0.045);
+        return Math.max(24, w.text.length * sz * 0.31);
+      };
+      const anchor = this.words[ai];
+      const hw0 = estHw(ai);
+      anchor._ribbonX = W * 0.5 - (this._smoothAi - ai) * (hw0 * 1.4 + gap);
+      for (let i = ai - 1; i >= Math.max(0, ai - 12); i--) {
+        this.words[i]._ribbonX = this.words[i + 1]._ribbonX - estHw(i + 1) - gap - estHw(i);
+      }
+      for (let i = ai + 1; i <= Math.min(this.words.length - 1, ai + 12); i++) {
+        this.words[i]._ribbonX = this.words[i - 1]._ribbonX + estHw(i - 1) + gap + estHw(i);
+      }
+    }
+
     for (let i = 0; i < this.words.length; i++) {
       const wo = this.words[i];
       const dist = i - ai;
@@ -2885,7 +2904,7 @@ class WordUniverse {
       }
       for (let i = 0; i < vis.length; i++) {
         const w = vis[i];
-        if (w.idx === ai || w.alpha < 0.22) continue;
+        if (w.idx <= ai || w.alpha < 0.25) continue;
         w.x = Math.max(85, Math.min(W - 85, w.x));
         w.y = Math.max(80, Math.min(H - 80, w.y));
       }
@@ -3020,28 +3039,29 @@ class WordObj {
 
     /* ── 3. WAVE RIBBON (Chill / Lo-Fi / R&B) ─────────────── */
     else if (choreo === 'wave_ribbon') {
-      const spacingX = Math.max(W * 0.18, Math.min(W * 0.24, baseSize * 2.4));
+      const spacingX = Math.max(W * 0.20, Math.min(W * 0.26, baseSize * 2.5));
       const wavePhase = tf * 1.15 + sDist * 0.62;
-      tx = W * 0.5 + sDist * spacingX;
+      tx = this._ribbonX !== undefined ? this._ribbonX : (W * 0.5 + sDist * spacingX);
       ty = H * 0.5 + Math.sin(wavePhase) * (H * 0.105);
-      if (Math.abs(sDist) <= 4.8) {
+      const offX = Math.max(0, tx < 0 ? -tx : (tx > W ? tx - W : 0));
+      const edgeFade = Math.max(0, Math.min(1, 1 - Math.max(0, offX - 40) / 160));
+      if (Math.abs(sDist) <= 8 && edgeFade > 0.01) {
         if (dist === 0) {
           tSz = baseSize * 0.88 * beatScale;
-          tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.13;
+          tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.14;
         } else {
-          const edgeFade = Math.max(0, Math.min(1, 1 - Math.max(0, Math.abs(sDist) - 2.3) / 1.9));
-          const prox = Math.max(0, 1 - Math.abs(sDist) / 4.8);
-          tSz = baseSize * (0.24 + prox * 0.24);
-          tAlpha = edgeFade * (0.35 + prox * 0.48);
-          tBlur = Math.abs(sDist) > 2.4 ? 0.8 : 0;
+          const prox = Math.max(0, 1 - Math.abs(sDist) / 6.0);
+          tSz = baseSize * (0.26 + prox * 0.22);
+          tAlpha = edgeFade * (0.38 + prox * 0.45);
+          tBlur = offX > 20 ? 0.6 : 0;
           tGlow = dist === 1 ? 0.25 : 0;
-          tRot = Math.cos(wavePhase) * 4.5;
-          sk = 0.11;
+          tRot = Math.cos(wavePhase) * 4.2;
+          sk = 0.12;
         }
       } else {
         tAlpha = 0;
-        tSz = baseSize * 0.24;
-        sk = 0.11;
+        tSz = baseSize * 0.26;
+        sk = 0.12;
       }
     }
 
@@ -3142,17 +3162,18 @@ class WordObj {
 
     /* ── 9. KARAOKE SWEEP (Clean, zero-shake horizontal phrase) ─ */
     else if (choreo === 'karaoke_sweep') {
-      const spacingX = Math.max(W * 0.19, Math.min(W * 0.25, baseSize * 2.5));
-      tx = W / 2 + sDist * spacingX;
+      const spacingX = Math.max(W * 0.20, Math.min(W * 0.26, baseSize * 2.6));
+      tx = this._ribbonX !== undefined ? this._ribbonX : (W / 2 + sDist * spacingX);
       ty = H * 0.5;
-      if (Math.abs(sDist) <= 3.8) {
-        const edgeFade = Math.max(0, Math.min(1, 1 - Math.max(0, Math.abs(sDist) - 2.1) / 1.4));
+      const offX = Math.max(0, tx < 0 ? -tx : (tx > W ? tx - W : 0));
+      const edgeFade = Math.max(0, Math.min(1, 1 - Math.max(0, offX - 40) / 160));
+      if (Math.abs(sDist) <= 7 && edgeFade > 0.01) {
         if (dist === 0) {
           tSz = Math.min(baseSize * 0.72, W * 0.095);
           tAlpha = 1; tBlur = 0; tGlow = 1; tRot = 0; sk = 0.15;
         } else {
-          tSz = Math.min(baseSize * 0.46, W * 0.07);
-          tAlpha = (dist < 0 ? 0.65 : 0.32) * edgeFade;
+          tSz = Math.min(baseSize * 0.44, W * 0.068);
+          tAlpha = (dist < 0 ? 0.65 : 0.34) * edgeFade;
           tBlur = 0; tGlow = dist < 0 ? 0.2 : 0; tRot = 0; sk = 0.15;
         }
       } else {
@@ -3165,24 +3186,25 @@ class WordObj {
     /* ── 10. HORIZON GLIDE (Calm 3-lane cloud drift) ──────── */
     else if (choreo === 'horizon_glide') {
       const lane = (this.idx % 3) - 1; // -1, 0, +1
-      const spacingX = Math.max(W * 0.14, Math.min(W * 0.19, baseSize * 1.9));
-      tx = W * 0.5 + sDist * spacingX;
+      const spacingX = Math.max(W * 0.16, Math.min(W * 0.22, baseSize * 2.1));
+      tx = this._ribbonX !== undefined ? this._ribbonX : (W * 0.5 + sDist * spacingX);
       ty = H * 0.5 + (dist === 0 ? 0 : lane * H * 0.14);
-      if (Math.abs(sDist) <= 5.2) {
-        const edgeFade = Math.max(0, Math.min(1, 1 - Math.max(0, Math.abs(sDist) - 2.6) / 2.0));
+      const offX = Math.max(0, tx < 0 ? -tx : (tx > W ? tx - W : 0));
+      const edgeFade = Math.max(0, Math.min(1, 1 - Math.max(0, offX - 40) / 160));
+      if (Math.abs(sDist) <= 8 && edgeFade > 0.01) {
         if (dist === 0) {
           tSz = baseSize * 0.72;
-          tAlpha = 1; tBlur = 0; tGlow = 0.9; tRot = 0; sk = 0.11;
+          tAlpha = 1; tBlur = 0; tGlow = 0.9; tRot = 0; sk = 0.12;
         } else {
-          const prox = Math.max(0, 1 - Math.abs(sDist) / 5.2);
+          const prox = Math.max(0, 1 - Math.abs(sDist) / 6.5);
           tSz = baseSize * (0.28 + prox * 0.22);
-          tAlpha = edgeFade * (0.25 + prox * 0.45);
-          tBlur = Math.abs(sDist) > 3 ? 0.8 : 0; tGlow = 0; tRot = 0; sk = 0.09;
+          tAlpha = edgeFade * (0.28 + prox * 0.42);
+          tBlur = offX > 20 ? 0.6 : 0; tGlow = 0; tRot = 0; sk = 0.10;
         }
       } else {
         tAlpha = 0;
         tSz = baseSize * 0.28;
-        sk = 0.09;
+        sk = 0.10;
       }
     }
 
