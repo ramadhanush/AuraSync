@@ -31,7 +31,9 @@ const S = {
     scene3D: 'auto',
     emojiFx: true,
     autoWordSize: true,
-    lyricsEnabled: true
+    lyricsEnabled: true,
+    bgAnim: 'auto',
+    coverBackdrop: true
   }
 };
 
@@ -166,7 +168,7 @@ function _detectAutoWordSize() {
 }
 
 function applySettings(reapplyVibe = false) {
-  const { wordSize, autoWordSize, bgEnabled, showAll, singBar, keepControlsOpen, npStyle, perfMode, fontColor, fontFamily, noLyricsStyle, colorGradient, scene3D, emojiFx } = S.settings;
+  const { wordSize, autoWordSize, bgEnabled, showAll, singBar, keepControlsOpen, npStyle, perfMode, fontColor, fontFamily, noLyricsStyle, colorGradient, scene3D, emojiFx, bgAnim, coverBackdrop } = S.settings;
   const effWordSize = autoWordSize !== false ? _detectAutoWordSize() : wordSize;
   const wordSzVal = document.getElementById('word-size-val');
   if (wordSzVal) wordSzVal.textContent = (autoWordSize !== false ? 'Auto · ' : '') + effWordSize + '%';
@@ -181,6 +183,7 @@ function applySettings(reapplyVibe = false) {
   if (Visualizer.setColorGradient) Visualizer.setColorGradient(colorGradient || 'auto', fontColor || 'auto');
   if (Visualizer.set3DScene) Visualizer.set3DScene(scene3D || 'auto', seedStr);
   if (Visualizer.setEmojiFx) Visualizer.setEmojiFx(emojiFx !== false);
+  if (Visualizer.setBgAnim) Visualizer.setBgAnim(bgAnim || 'auto');
   Visualizer.setEnabled(bgEnabled);
   if (Visualizer.setPerfMode) Visualizer.setPerfMode(perfMode || 'auto');
   if (Visualizer.wordUniverse) {
@@ -197,7 +200,7 @@ function applySettings(reapplyVibe = false) {
     Visualizer.setNoLyricsMode(false);
   }
   D.singBar.classList.toggle('hidden', !lyricsOn || !singBar || S.lyrics?.type !== 'synced');
-  D.coverBackdrop.style.opacity = bgEnabled ? '0.16' : '0';
+  D.coverBackdrop.style.opacity = (bgEnabled && coverBackdrop !== false) ? '0.14' : '0';
   D.viz.classList.toggle('controls-pinned', !!keepControlsOpen);
   if (keepControlsOpen) D.playerDock.classList.remove('collapsed');
 
@@ -234,6 +237,10 @@ function loadSettings() {
   if (D.autoSizeToggle) D.autoSizeToggle.checked = S.settings.autoWordSize !== false;
   const lyricsToggle = document.getElementById('lyrics-enabled-toggle');
   if (lyricsToggle) lyricsToggle.checked = S.settings.lyricsEnabled !== false;
+  const bgAnimSel = document.getElementById('bg-anim-select');
+  if (bgAnimSel) bgAnimSel.value = S.settings.bgAnim || 'auto';
+  const coverToggle = document.getElementById('cover-backdrop-toggle');
+  if (coverToggle) coverToggle.checked = S.settings.coverBackdrop !== false;
   const savedSync = localStorage.getItem('lv_sync');
   S.syncOffsetMs = savedSync !== null ? Number(savedSync) : 250;
   D.syncLabel.textContent = (S.syncOffsetMs > 0 ? '+' : '') + S.syncOffsetMs + 'ms';
@@ -761,6 +768,7 @@ function initSettings() {
     const react = pickRandOpt(D.reactorSelect);
     const nl    = pickRandOpt(D.noLyricsSelect);
     const font  = pickRandOpt(D.fontFamilySelect);
+    const bgA   = pickRandOpt(document.getElementById('bg-anim-select'));
 
     if (theme) { S.settings.theme = theme; D.themeSelect.value = theme; }
     if (style) { S.settings.lyricStyle = style; D.styleSelect.value = style; }
@@ -769,6 +777,7 @@ function initSettings() {
     if (react) { S.settings.reactor = react; D.reactorSelect.value = react; }
     if (nl)    { S.settings.noLyricsStyle = nl; D.noLyricsSelect.value = nl; }
     if (font)  { S.settings.fontFamily = font; D.fontFamilySelect.value = font; }
+    if (bgA)   { S.settings.bgAnim = bgA; const el = document.getElementById('bg-anim-select'); if (el) el.value = bgA; }
 
     S.settings.bgEnabled = true;
     if (D.bgToggle) D.bgToggle.checked = true;
@@ -789,6 +798,7 @@ function initSettings() {
     S.settings.noLyricsStyle = 'auto';
     S.settings.fontFamily = 'auto';
     S.settings.fontColor = 'auto';
+    S.settings.bgAnim = 'auto';
     if (D.themeSelect) D.themeSelect.value = 'auto';
     if (D.styleSelect) D.styleSelect.value = 'auto';
     if (D.scene3DSelect) D.scene3DSelect.value = 'auto';
@@ -797,6 +807,8 @@ function initSettings() {
     if (D.noLyricsSelect) D.noLyricsSelect.value = 'auto';
     if (D.fontFamilySelect) D.fontFamilySelect.value = 'auto';
     if (D.fontColorSelect) D.fontColorSelect.value = 'auto';
+    const bgAEl = document.getElementById('bg-anim-select');
+    if (bgAEl) bgAEl.value = 'auto';
     applySettings(true);
     saveSettings();
     if (randStatus) randStatus.textContent = 'Auto (Song-Matched)';
@@ -901,6 +913,20 @@ function initSettings() {
     D.gradientSelect.addEventListener('change', ()=>{
       S.settings.colorGradient = D.gradientSelect.value;
       applySettings(true); saveSettings();
+    });
+  }
+  const bgAnimSelectEl = document.getElementById('bg-anim-select');
+  if (bgAnimSelectEl) {
+    bgAnimSelectEl.addEventListener('change', ()=>{
+      S.settings.bgAnim = bgAnimSelectEl.value;
+      applySettings(true); saveSettings();
+    });
+  }
+  const coverToggleEl = document.getElementById('cover-backdrop-toggle');
+  if (coverToggleEl) {
+    coverToggleEl.addEventListener('change', ()=>{
+      S.settings.coverBackdrop = coverToggleEl.checked;
+      applySettings(false); saveSettings();
     });
   }
   if (D.scene3DSelect) {

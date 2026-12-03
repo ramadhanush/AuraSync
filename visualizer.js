@@ -5990,6 +5990,11 @@ const Visualizer = {
 
   _colorGradient: 'auto',
   _fontColorOverride: 'auto',
+  _bgAnimOverride: 'auto',
+  setBgAnim(anim) {
+    this._bgAnimOverride = anim || 'auto';
+    if (this._bgAnimOverride !== 'auto') BgEngine.setAnim(this._bgAnimOverride);
+  },
   setNoLyricsStyle(style, seedStr = '') {
     FxEngine.setNoLyricsStyle(style, seedStr);
   },
@@ -6030,7 +6035,10 @@ const Visualizer = {
       effectivePalette = { ...(customPalette || {}), accent: this._fontColorOverride, glow: this._fontColorOverride };
     }
 
+    const bgAnim = (this._bgAnimOverride && this._bgAnimOverride !== 'auto') ? this._bgAnimOverride : v.anim;
     BgEngine.applyVibe(vibeName, effectivePalette);
+    const finalBg = (this._bgAnimOverride && this._bgAnimOverride !== 'auto') ? this._bgAnimOverride : bgAnim;
+    BgEngine.setAnim(finalBg);
     FxEngine.setMode(v.fx);
     FxEngine.setChoreo(choreo);
     FxEngine.setVibeName(vibeName);
@@ -6082,7 +6090,8 @@ const Visualizer = {
       fxMode = v.fx;
     }
 
-    BgEngine.setAnim(bgAnim);
+    const finalBg = (this._bgAnimOverride && this._bgAnimOverride !== 'auto') ? this._bgAnimOverride : bgAnim;
+    BgEngine.setAnim(finalBg);
     FxEngine.setMode(fxMode);
     FxEngine.setChoreo(choreo);
     if (this.wordUniverse) {
