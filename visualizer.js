@@ -1906,7 +1906,9 @@ const FxEngine = (() => {
   }
 
   function _drawDancingShapes(t) {
-    if (!_noLyricsActive) return;
+    if (_noLyricsStyle === 'off') return;
+    const explicitNoLyrics = _noLyricsStyle && _noLyricsStyle !== 'auto';
+    if (!_noLyricsActive && !explicitNoLyrics) return;
     // If user explicitly chose a 3D scene while No-Lyrics Visual is on Auto, keep 3D clean without overlapping 2D center clutter
     if (_noLyricsStyle === 'auto' && _scene3D !== 'off' && _scene3D !== 'auto') return;
     _ensureNoLyricsPools();

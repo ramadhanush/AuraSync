@@ -197,10 +197,23 @@
     <div class="settings-body">
       <div class="settings-grid">
         <div class="setting-card full-span" data-cat="visuals">
-          <span class="setting-head">Quick Preset <strong id="randomize-status" style="font-weight:500;opacity:0.75;font-size:0.75rem;">Auto</strong></span>
-          <div style="display:flex;gap:8px;align-items:center;width:100%;">
-            <button id="btn-randomize-look" type="button" class="btn-primary" style="flex:1;padding:9px 14px;font-size:0.84rem;">🎲 Randomize Vibe &amp; Visuals</button>
-            <button id="btn-reset-auto" type="button" class="btn-secondary" style="padding:9px 12px;font-size:0.8rem;white-space:nowrap;">↺ Auto</button>
+          <span class="setting-head">Quick Preset <strong id="randomize-status" style="font-weight:500;opacity:0.75;font-size:0.75rem;">Auto (Matches Song)</strong></span>
+          <div style="display:flex;gap:6px;align-items:center;width:100%;">
+            <button id="btn-randomize-look" type="button" class="btn-primary" style="flex:1;padding:8px 10px;font-size:0.82rem;">🎲 Match Vibe</button>
+            <button id="btn-randomize-wild" type="button" class="btn-secondary" style="padding:8px 10px;font-size:0.8rem;white-space:nowrap;" title="Completely random across all styles">🎲 Wild</button>
+            <button id="btn-reset-auto" type="button" class="btn-secondary" style="padding:8px 10px;font-size:0.8rem;white-space:nowrap;">↺ Auto</button>
+          </div>
+          <div id="vibe-chips" class="vibe-chips" title="Pick 1 or more vibes to randomize within (leave empty to match current song)">
+            <button type="button" class="vibe-chip" data-vibe="chill">Chill</button>
+            <button type="button" class="vibe-chip" data-vibe="dreamy">Dreamy</button>
+            <button type="button" class="vibe-chip" data-vibe="romantic">Romantic</button>
+            <button type="button" class="vibe-chip" data-vibe="sad">Sad</button>
+            <button type="button" class="vibe-chip" data-vibe="rap">Rap</button>
+            <button type="button" class="vibe-chip" data-vibe="energetic">EDM</button>
+            <button type="button" class="vibe-chip" data-vibe="rock">Rock</button>
+            <button type="button" class="vibe-chip" data-vibe="happy">Pop</button>
+            <button type="button" class="vibe-chip" data-vibe="jazz">Jazz</button>
+            <button type="button" class="vibe-chip" data-vibe="ig_story">IG Story</button>
           </div>
         </div>
         <label class="setting-card full-span" data-cat="lyrics">
@@ -330,7 +343,8 @@
         </label>
         <label class="setting-card" data-cat="visuals"><span>No-Lyrics Visual</span>
           <select id="no-lyrics-select">
-            <option value="auto">Auto (Changes per Song)</option>
+            <option value="auto">Auto (Off with Lyrics · On without)</option>
+            <option value="off">Off (None)</option>
             <option value="starlight_trails">Starlight Trails (Night Sky)</option>
             <option value="fluid_aurora">Fluid Aurora (Liquid Core)</option>
             <option value="orbital_cosmos">Orbital Rings &amp; Satellites</option>

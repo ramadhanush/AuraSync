@@ -33,7 +33,8 @@ const S = {
     autoWordSize: true,
     lyricsEnabled: true,
     bgAnim: 'auto',
-    coverBackdrop: true
+    coverBackdrop: true,
+    randVibes: []
   }
 };
 
@@ -746,30 +747,61 @@ function initSettings() {
     }
   });
 
-  const btnRandomize = document.getElementById('btn-randomize-look');
-  const btnResetAuto = document.getElementById('btn-reset-auto');
-  const randStatus   = document.getElementById('randomize-status');
+  const btnRandomize     = document.getElementById('btn-randomize-look');
+  const btnRandomizeWild = document.getElementById('btn-randomize-wild');
+  const btnResetAuto     = document.getElementById('btn-reset-auto');
+  const randStatus       = document.getElementById('randomize-status');
+  const vibeChips        = document.querySelectorAll('#vibe-chips .vibe-chip');
+  if (!Array.isArray(S.settings.randVibes)) S.settings.randVibes = [];
+
+  const syncVibeChips = () => {
+    vibeChips.forEach(ch => ch.classList.toggle('active', S.settings.randVibes.includes(ch.dataset.vibe)));
+  };
+  syncVibeChips();
+  vibeChips.forEach(ch => {
+    ch.addEventListener('click', () => {
+      const v = ch.dataset.vibe;
+      const idx = S.settings.randVibes.indexOf(v);
+      if (idx >= 0) S.settings.randVibes.splice(idx, 1);
+      else S.settings.randVibes.push(v);
+      syncVibeChips();
+      saveSettings();
+      if (randStatus) {
+        randStatus.textContent = S.settings.randVibes.length
+          ? `Vibes: ${S.settings.randVibes.join(', ')}`
+          : 'Auto (Matches Song)';
+      }
+    });
+  });
+
+  const VIBE_POOLS = {
+    chill:     { choreos: ['wave_ribbon', 'horizon_glide', 'ig_story', 'bloom_float'], scenes: ['aurelia_3d', 'moonlight_meadow_3d', 'sunset_horizon_3d', 'particle_love_3d'], grads: ['aurora', 'moonlight', 'ocean', 'emerald'], bgs: ['waves', 'stars', 'bubbles'] },
+    dreamy:    { choreos: ['constellation', 'horizon_glide', 'bloom_float', 'sphere_globe_3d', 'carousel_ring_3d'], scenes: ['aurelia_3d', 'particle_love_3d', 'cosmic_galaxy_3d', 'moonlight_meadow_3d'], grads: ['cosmic', 'moonlight', 'aurora', 'ocean'], bgs: ['stars', 'waves', 'petals'] },
+    romantic:  { choreos: ['bloom_float', 'wave_ribbon', 'ig_story', 'carousel_ring_3d'], scenes: ['aurelia_3d', 'moonlight_meadow_3d', 'sunset_horizon_3d'], grads: ['sunset', 'cosmic', 'aurora', 'solar'], bgs: ['petals', 'waves', 'bubbles'] },
+    sad:       { choreos: ['rain_drop', 'typewriter_stack', 'ig_story', 'constellation'], scenes: ['rain_storm_3d', 'moonlight_meadow_3d', 'aurelia_3d'], grads: ['rain_night', 'moonlight', 'ocean'], bgs: ['rain', 'waves', 'stars'] },
+    rap:       { choreos: ['kinetic_slam', 'typewriter_glitch', 'orbital_vortex', 'plain_sight_3d'], scenes: ['wireframe_terrain', 'kinetic_polyhedron', 'star_tunnel'], grads: ['sunset', 'cyber', 'solar'], bgs: ['fire', 'lightning', 'stars'] },
+    energetic: { choreos: ['orbital_vortex', 'typewriter_glitch', 'karaoke_sweep', 'helix_spiral_3d'], scenes: ['star_tunnel', 'wireframe_terrain', 'aurora_ribbons_3d', 'particle_love_3d'], grads: ['cyber', 'aurora', 'cosmic'], bgs: ['lightning', 'stars', 'waves'] },
+    rock:      { choreos: ['spotlight_stage', 'kinetic_slam', 'orbital_vortex', 'helix_spiral_3d'], scenes: ['wireframe_terrain', 'kinetic_polyhedron', 'cosmic_galaxy_3d', 'particle_love_3d'], grads: ['sunset', 'cyber', 'rain_night'], bgs: ['lightning', 'fire', 'stars'] },
+    happy:     { choreos: ['bloom_float', 'karaoke_sweep', 'wave_ribbon', 'ig_story'], scenes: ['sunset_horizon_3d', 'cosmic_galaxy_3d', 'aurelia_3d'], grads: ['solar', 'sunset', 'aurora', 'emerald'], bgs: ['bubbles', 'waves', 'petals'] },
+    jazz:      { choreos: ['typewriter_stack', 'spotlight_stage', 'horizon_glide', 'ig_story'], scenes: ['rain_storm_3d', 'moonlight_meadow_3d', 'sunset_horizon_3d'], grads: ['solar', 'moonlight', 'sunset'], bgs: ['rain', 'petals', 'waves'] },
+    ig_story:  { choreos: ['ig_story', 'horizon_glide', 'wave_ribbon'], scenes: ['moonlight_meadow_3d', 'sunset_horizon_3d', 'aurelia_3d'], grads: ['aurora', 'cosmic', 'moonlight', 'sunset'], bgs: ['petals', 'waves', 'stars'] }
+  };
+
+  const pickRand = (arr, cur) => {
+    if (!arr?.length) return null;
+    if (arr.length > 1 && arr.includes(cur)) {
+      const others = arr.filter(v => v !== cur);
+      return others[Math.floor(Math.random() * others.length)];
+    }
+    return arr[Math.floor(Math.random() * arr.length)];
+  };
   const pickRandOpt = (sel, exclude = ['auto', 'off']) => {
     if (!sel) return null;
     const opts = Array.from(sel.options).map(o => o.value).filter(v => !exclude.includes(v));
-    if (!opts.length) return null;
-    if (opts.length > 1 && opts.includes(sel.value)) {
-      const others = opts.filter(v => v !== sel.value);
-      return others[Math.floor(Math.random() * others.length)];
-    }
-    return opts[Math.floor(Math.random() * opts.length)];
+    return pickRand(opts, sel.value);
   };
 
-  btnRandomize?.addEventListener('click', () => {
-    const theme = pickRandOpt(D.themeSelect);
-    const style = pickRandOpt(D.styleSelect);
-    const scene = pickRandOpt(D.scene3DSelect);
-    const grad  = pickRandOpt(D.gradientSelect);
-    const react = pickRandOpt(D.reactorSelect);
-    const nl    = pickRandOpt(D.noLyricsSelect);
-    const font  = pickRandOpt(D.fontFamilySelect);
-    const bgA   = pickRandOpt(document.getElementById('bg-anim-select'));
-
+  const applyRandomized = (theme, style, scene, grad, react, nl, font, bgA, tag = '') => {
     if (theme) { S.settings.theme = theme; D.themeSelect.value = theme; }
     if (style) { S.settings.lyricStyle = style; D.styleSelect.value = style; }
     if (scene) { S.settings.scene3D = scene; D.scene3DSelect.value = scene; }
@@ -786,7 +818,40 @@ function initSettings() {
 
     const themeLabel = D.themeSelect?.selectedOptions?.[0]?.textContent || theme;
     const sceneLabel = D.scene3DSelect?.selectedOptions?.[0]?.textContent || scene;
-    if (randStatus) randStatus.textContent = `${themeLabel} · ${sceneLabel}`;
+    if (randStatus) randStatus.textContent = `${tag}${themeLabel} · ${sceneLabel}`;
+  };
+
+  btnRandomize?.addEventListener('click', () => {
+    const selected = S.settings.randVibes || [];
+    const targetVibe = selected.length
+      ? selected[Math.floor(Math.random() * selected.length)]
+      : (_detectedVibe || 'dreamy');
+    const pool = VIBE_POOLS[targetVibe] || VIBE_POOLS.dreamy;
+    applyRandomized(
+      targetVibe,
+      pickRand(pool.choreos, S.settings.lyricStyle),
+      pickRand(pool.scenes, S.settings.scene3D),
+      pickRand(pool.grads, S.settings.colorGradient),
+      pickRandOpt(D.reactorSelect),
+      'auto',
+      pickRandOpt(D.fontFamilySelect),
+      pickRand(pool.bgs, S.settings.bgAnim),
+      selected.length ? '🎯 ' : '🎵 '
+    );
+  });
+
+  btnRandomizeWild?.addEventListener('click', () => {
+    applyRandomized(
+      pickRandOpt(D.themeSelect),
+      pickRandOpt(D.styleSelect),
+      pickRandOpt(D.scene3DSelect),
+      pickRandOpt(D.gradientSelect),
+      pickRandOpt(D.reactorSelect),
+      pickRandOpt(D.noLyricsSelect),
+      pickRandOpt(D.fontFamilySelect),
+      pickRandOpt(document.getElementById('bg-anim-select')),
+      '🎲 '
+    );
   });
 
   btnResetAuto?.addEventListener('click', () => {

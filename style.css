@@ -472,6 +472,17 @@ body.np-hidden #hud-left { display:none !important; }
   background:var(--accent, #1DB954); border-color:var(--accent, #1DB954);
   color:#050508; box-shadow:0 0 14px rgba(29,185,84,.45);
 }
+.vibe-chips { display:flex; flex-wrap:wrap; gap:5px; width:100%; margin-top:4px; }
+.vibe-chip {
+  padding:4px 9px; border-radius:999px; font-size:0.72rem; font-weight:600;
+  background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12);
+  color:rgba(255,255,255,.72); cursor:pointer; transition:.15s ease;
+}
+.vibe-chip:hover { border-color:rgba(255,255,255,.32); color:#fff; }
+.vibe-chip.active {
+  background:var(--accent, #1DB954); border-color:var(--accent, #1DB954);
+  color:#050508; font-weight:700;
+}
 #btn-close-settings:hover { background:rgba(255,255,255,.2); transform:scale(1.06); }
 
 .settings-tabs {
